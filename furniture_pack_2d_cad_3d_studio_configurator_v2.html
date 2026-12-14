@@ -1,0 +1,2844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BY-FURNITURE PACK v2 — 2D CAD & 3D Studio Configurator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cad-bg: #f8fafc;
+      --cad-paper: #ffffff;
+      --cad-paper-radial: #f4f4f5;
+      --cad-grid: rgba(203, 213, 225, 0.45);
+      --cad-ink: #111827;
+      --cad-muted: #64748b;
+      --cad-border: #e2e8f0;
+      --cad-accent: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--cad-bg);
+      color: #111827;
+      margin: 0;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease;
+    }
+    .font-mono-cad {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Catalog bold label styling matching uploaded images */
+    .catalog-code {
+      font-family: 'Inter', sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .catalog-dim {
+      font-family: 'Inter', sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Dynamic adaptive blueprint grid for 2D CAD sheet */
+    .cad-sheet-bg {
+      background-color: var(--cad-paper);
+      background-image:
+        linear-gradient(to right, var(--cad-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--cad-grid) 1px, transparent 1px);
+      background-size: 20px 20px;
+      transition: background-color 0.25s ease;
+    }
+
+    /* Dynamic adaptive studio backdrop for 3D */
+    .studio-backdrop-bg {
+      background: radial-gradient(circle at 50% 42%, var(--cad-paper) 0%, var(--cad-paper) 65%, var(--cad-paper-radial) 100%);
+      transition: background 0.25s ease;
+    }
+
+    input[type="range"] {
+      accent-color: #18181b;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND HEADER -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 shadow-xs">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-zinc-900 text-white flex items-center justify-center font-extrabold text-sm tracking-tight shadow-xs">
+        BY
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-zinc-900">BY-SERIES FURNITURE PACK CAD <span class="text-blue-600">v2</span></h1>
+          <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
+            8 MODELS · 1:1 MM PARAMETRIC + DXF
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500 hidden sm:block">Single Source of Truth Geometry · Orthographic 2D Drafting · Studio PBR 3D</p>
+      </div>
+    </div>
+
+    <!-- PRIMARY CONTROLS: BACKGROUND THEME SWATCHES + SUMMARY BUTTONS + WORKSPACE -->
+    <div class="flex flex-wrap items-center gap-2">
+      
+      <!-- NEW v2 BACKGROUND SELECTOR (Studio White, Pastel Yellow, Pastel Blue, Navy Blue) -->
+      <div class="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200" title="Switch Studio & CAD Backdrop Theme">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 hidden sm:inline">Backdrop:</span>
+        <div id="bgThemeSelector" class="flex items-center gap-1.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Mode Toggle Pills -->
+      <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+        <button id="btnViewSplit" onclick="setWorkspaceMode('split')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-900 shadow-xs transition cursor-pointer">
+          2D + 3D Split
+        </button>
+        <button id="btnView2D" onclick="setWorkspaceMode('2d')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 transition cursor-pointer">
+          2D Sheet
+        </button>
+        <button id="btnView3D" onclick="setWorkspaceMode('3d')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 transition cursor-pointer">
+          3D Studio
+        </button>
+      </div>
+
+      <!-- EXPLICITLY REQUESTED BUTTON 1: ALL FURNITURE 2D DRAWING SUMMARY -->
+      <button id="btnAll2DSummary" onclick="openAll2DSummary()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-xs transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/>
+        </svg>
+        <span>All Furniture 2D Drawing Summary</span>
+      </button>
+
+      <!-- EXPLICITLY REQUESTED BUTTON 2: ALL FURNITURE 3D VISUAL SUMMARY -->
+      <button id="btnAll3DSummary" onclick="openAll3DSummary()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 active:scale-[0.99] text-white shadow-xs transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9"/>
+        </svg>
+        <span>All Furniture 3D Visual Summary</span>
+      </button>
+
+      <!-- DXF EXPORT -->
+      <button onclick="exportCurrentDXF()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-zinc-800 border border-slate-300 transition cursor-pointer" title="Download 1:1 Millimeter AutoCAD DXF">
+        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        <span>.DXF (1:1 mm)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+
+    <!-- LEFT SIDEBAR: FURNITURE CATALOG PACK + PARAMETRIC CONTROLS -->
+    <aside class="w-full lg:w-80 xl:w-88 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col shrink-0 lg:h-[calc(100vh-57px)] lg:overflow-y-auto">
+      
+      <!-- 8-ITEM CATALOG SELECTOR -->
+      <div class="p-3.5 border-b border-slate-200">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Catalog Pack (8 Items)</span>
+          <span id="itemCategoryBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-700">DINING CHAIR</span>
+        </div>
+        <div id="catalogGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- PARAMETRIC DIMENSIONS & FINISHES -->
+      <div class="p-3.5 border-b border-slate-200 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Parametric Dimensions (mm)</span>
+          <button onclick="resetCurrentParams()" class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">Reset Spec</button>
+        </div>
+
+        <!-- Width -->
+        <div id="ctrlWidthWrap">
+          <div class="flex justify-between text-xs mb-1">
+            <label id="lblWidth" class="font-semibold text-slate-700">Overall Width (W)</label>
+            <span id="valWidth" class="font-mono-cad font-bold text-zinc-900">530 mm</span>
+          </div>
+          <input id="inpWidth" type="range" min="420" max="2400" step="5" value="530" class="w-full cursor-pointer" oninput="onParamSlider('W', this.value)">
+        </div>
+
+        <!-- Depth -->
+        <div id="ctrlDepthWrap">
+          <div class="flex justify-between text-xs mb-1">
+            <label class="font-semibold text-slate-700">Overall Depth (D)</label>
+            <span id="valDepth" class="font-mono-cad font-bold text-zinc-900">565 mm</span>
+          </div>
+          <input id="inpDepth" type="range" min="420" max="1200" step="5" value="565" class="w-full cursor-pointer" oninput="onParamSlider('D', this.value)">
+        </div>
+
+        <!-- Height -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label class="font-semibold text-slate-700">Overall Height (H)</label>
+            <span id="valHeight" class="font-mono-cad font-bold text-zinc-900">830 mm</span>
+          </div>
+          <input id="inpHeight" type="range" min="380" max="1050" step="5" value="830" class="w-full cursor-pointer" oninput="onParamSlider('H', this.value)">
+        </div>
+
+        <!-- Seat / Apron Height -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label id="lblSeatH" class="font-semibold text-slate-700">Seat Height (SH)</label>
+            <span id="valSeatH" class="font-mono-cad font-bold text-zinc-900">465 mm</span>
+          </div>
+          <input id="inpSeatH" type="range" min="320" max="720" step="5" value="465" class="w-full cursor-pointer" oninput="onParamSlider('SH', this.value)">
+        </div>
+
+        <!-- Extendable Leaf Control (Only visible for BY-Z93B and BY-Z93) -->
+        <div id="ctrlExtensionWrap" class="hidden p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-950">Center Butterfly Leaf</span>
+            <span id="valExtState" class="font-mono-cad text-[11px] font-bold text-amber-800">CLOSED (1600)</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnExtClosed" onclick="setTableExtension(0)" class="py-1.5 px-2 rounded text-xs font-bold bg-zinc-900 text-white cursor-pointer">
+              1600 mm Closed
+            </button>
+            <button id="btnExtOpen" onclick="setTableExtension(1)" class="py-1.5 px-2 rounded text-xs font-bold bg-white text-zinc-800 border border-amber-300 cursor-pointer">
+              2000 mm Extended
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MATERIAL & FINISH SWATCHES -->
+      <div class="p-3.5 border-b border-slate-200 space-y-3">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Catalog Materials & Stains</span>
+        
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-600 mb-1.5">
+            <span>Solid Timber Finish</span>
+            <span id="woodFinishName" class="font-semibold text-zinc-900">Medium Walnut</span>
+          </div>
+          <div id="woodSwatches" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div id="upholsterySection">
+          <div class="flex justify-between text-[11px] text-slate-600 mb-1.5">
+            <span>Upholstery Textile</span>
+            <span id="fabricFinishName" class="font-semibold text-zinc-900">Warm Oatmeal Bouclé</span>
+          </div>
+          <div id="fabricSwatches" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <!-- CAD LAYERS & VIEWPORT OVERLAYS -->
+      <div class="p-3.5 space-y-2.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">CAD Layers & Studio Controls</span>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <label class="flex items-center gap-2 p-1.5 rounded border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" checked onchange="toggleLayer('wood', this.checked)" class="rounded">
+            <span class="font-mono-cad text-[11px]">A-FURN-WOOD</span>
+          </label>
+          <label class="flex items-center gap-2 p-1.5 rounded border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" checked onchange="toggleLayer('uphl', this.checked)" class="rounded">
+            <span class="font-mono-cad text-[11px]">A-FURN-UPHL</span>
+          </label>
+          <label class="flex items-center gap-2 p-1.5 rounded border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" checked onchange="toggleLayer('hdwr', this.checked)" class="rounded">
+            <span class="font-mono-cad text-[11px]">A-FURN-HDWR</span>
+          </label>
+          <label class="flex items-center gap-2 p-1.5 rounded border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" checked onchange="toggleLayer('dims', this.checked)" class="rounded">
+            <span class="font-mono-cad text-[11px]">A-ANNO-DIMS</span>
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button id="btn3DBBox" onclick="toggle3DBoundingDims()" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-zinc-800 cursor-pointer">
+            3D Dim Cage: ON
+          </button>
+          <button id="btn3DWire" onclick="toggle3DWireframe()" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-zinc-800 cursor-pointer">
+            CAD Wire: OFF
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER / RIGHT VIEWPORTS (2D ORTHOGRAPHIC CAD + 3D STUDIO) -->
+    <main id="viewportContainer" class="flex-1 grid grid-cols-1 xl:grid-cols-2 min-h-[calc(100vh-57px)] bg-slate-100">
+      
+      <!-- 2D ARCHITECTURAL CAD DRAFTING SHEET -->
+      <section id="pane2D" class="relative flex flex-col border-b xl:border-b-0 xl:border-r border-slate-200 bg-white min-h-[460px]">
+        <!-- Top Sheet Bar -->
+        <div class="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+            <span class="text-xs font-bold text-zinc-800">2D ORTHOGRAPHIC CAD SHEET (FRONT · PLAN · SIDE)</span>
+          </div>
+          <span id="badge2DTheme" class="text-[11px] font-mono-cad text-slate-500">Studio White · Click dim to edit</span>
+        </div>
+
+        <!-- 2D Canvas Wrapper -->
+        <div id="canvas2DWrapper" class="relative flex-1 cad-sheet-bg overflow-hidden flex items-center justify-center">
+          <canvas id="cad2dCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+
+          <!-- INLINE CLICK-TO-EDIT DIMENSION EDITOR (#inlineDimEditor) -->
+          <div id="inlineDimEditor" class="hidden absolute z-20 bg-white border-2 border-blue-600 rounded-lg shadow-xl p-2 flex items-center gap-1.5">
+            <span id="inlineDimLabel" class="text-[11px] font-mono-cad font-bold text-blue-700 px-1">W</span>
+            <input id="inlineDimInput" type="number" step="5" class="w-20 px-2 py-1 text-xs font-mono-cad font-bold text-zinc-900 border border-slate-300 rounded focus:outline-none focus:border-blue-600">
+            <span class="text-[11px] text-slate-500">mm</span>
+            <button onclick="commitInlineDim()" class="px-2 py-1 bg-blue-600 text-white text-xs font-bold rounded hover:bg-blue-700 cursor-pointer">OK</button>
+            <button onclick="closeInlineDim()" class="px-1.5 py-1 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer">✕</button>
+          </div>
+        </div>
+
+        <!-- Bottom Catalog Title Block (100% Matching Catalog Image Typography) -->
+        <div class="px-4 py-2.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div id="sheet2DSubtitle" class="text-[11px] font-medium text-slate-500">Scandinavian Solid Walnut & Warm Bouclé Dining Chair</div>
+            <div id="sheet2DMaterials" class="text-[11px] font-mono-cad text-slate-600">FRAME: Solid Walnut · UPHOLSTERY: Warm Oatmeal Bouclé · GLIDES: Chrome</div>
+          </div>
+          <div class="text-right">
+            <div id="sheet2DCode" class="catalog-code text-lg leading-none text-zinc-900">BY-D1126</div>
+            <div id="sheet2DDimStr" class="catalog-dim text-xs mt-0.5 text-zinc-700">W53*D56.5*H83cm</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3D STUDIO PBR VIEWPORT (ADAPTIVE STUDIO BACKDROP) -->
+      <section id="pane3D" class="relative flex flex-col studio-backdrop-bg min-h-[460px]">
+        <!-- Top 3D Controls Bar -->
+        <div class="px-3.5 py-2 border-b border-slate-200/80 flex items-center justify-between bg-white/95 backdrop-blur-xs z-10">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+            <span class="text-xs font-bold text-zinc-800">3D STUDIO RENDER (1:1 SCALE PBR)</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="set3DCameraPreset('catalog')" class="px-2 py-1 rounded text-[11px] font-semibold bg-zinc-900 text-white cursor-pointer">Catalog Angle</button>
+            <button onclick="set3DCameraPreset('front')" class="px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-zinc-700 cursor-pointer">Front</button>
+            <button onclick="set3DCameraPreset('rear')" class="px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-zinc-700 cursor-pointer">3/4 Rear</button>
+            <button onclick="set3DCameraPreset('top')" class="px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-zinc-700 cursor-pointer">Top</button>
+          </div>
+        </div>
+
+        <!-- Three.js Canvas Mount -->
+        <div id="threeContainer" class="relative flex-1 w-full h-full overflow-hidden">
+          <!-- Catalog Style Centered Bottom Overlay matching uploaded images (auto-adapts to Navy Blue!) -->
+          <div id="overlay3DCaptionBox" class="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 text-center z-10 select-none text-zinc-900 transition-colors duration-200">
+            <div id="overlay3DCode" class="catalog-code text-2xl sm:text-[26px] leading-tight">BY-D1126</div>
+            <div id="overlay3DDim" class="catalog-dim text-sm sm:text-[15px] tracking-tight">W53*D56.5*H83cm</div>
+          </div>
+
+          <!-- Interaction hint -->
+          <div id="overlay3DHint" class="pointer-events-none absolute top-3 left-3 text-[11px] text-slate-400 font-medium">
+            Drag to orbit · Scroll to zoom · Right-drag to pan
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ALL FURNITURE 2D DRAWING SUMMARY (ALL 8 ITEMS CAD SCHEDULE)  -->
+  <!-- ===================================================================== -->
+  <div id="modalAll2D" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex flex-col">
+    <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs">2D</div>
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-zinc-900">ALL FURNITURE 2D DRAWING SUMMARY — MASTER CAD SCHEDULE (8 MODELS)</h2>
+          <p class="text-xs text-slate-500">Synchronized 1:1 millimeter orthographic elevations, plan footprints, architectural slash-ticks & finish schedule</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- Quick Backdrop Switcher inside Modal -->
+        <div id="modal2DBgSwatches" class="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200"></div>
+
+        <button onclick="exportFullPackDXF()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          <span>Export Complete 8-Item Pack .DXF</span>
+        </button>
+        <button onclick="closeAll2DSummary()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white cursor-pointer">
+          Close Summary ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable 8-Card Architectural CAD Sheet Grid -->
+    <div id="all2DScrollWrap" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 transition-colors duration-200">
+      <div id="all2DGrid" class="max-w-[1600px] mx-auto grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- 8 High-Resolution 2D CAD Drawing Cards injected here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ALL FURNITURE 3D VISUAL SUMMARY (INTERACTIVE 3D SHOWROOM)    -->
+  <!-- ===================================================================== -->
+  <div id="modalAll3D" class="hidden fixed inset-0 z-50 bg-white flex flex-col">
+    <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 z-20">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center font-bold text-xs">3D</div>
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-zinc-900">ALL FURNITURE 3D VISUAL SUMMARY — STUDIO LINEUP (8 MODELS AT 1:1 SCALE)</h2>
+          <p class="text-xs text-slate-500">Click any furniture model in the 3D showroom to inspect or edit in the CAD configurator</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Quick Backdrop Switcher inside 3D Summary Modal -->
+        <div id="modal3DBgSwatches" class="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200"></div>
+
+        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+          <button onclick="setShowroomCamera('lineup')" class="px-2.5 py-1.5 rounded-md text-xs font-bold bg-white text-zinc-900 shadow-xs cursor-pointer">Full Lineup</button>
+          <button onclick="setShowroomCamera('dining')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 cursor-pointer">Dining Group</button>
+          <button onclick="setShowroomCamera('living')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 cursor-pointer">Living & Sofas</button>
+          <button onclick="setShowroomCamera('iso')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 cursor-pointer">Top Isometric</button>
+        </div>
+        <button onclick="toggleShowroomExtension()" id="btnShowroomExt" class="px-3 py-2 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 cursor-pointer">
+          Tables: 1600mm Closed
+        </button>
+        <button onclick="closeAll3DSummary()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white cursor-pointer">
+          Close 3D Summary ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- 3D Showroom Canvas + Floating HTML Labels -->
+    <div id="showroom3DContainer" class="relative flex-1 studio-backdrop-bg overflow-hidden">
+      <div id="showroomLabelsLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-10"></div>
+
+      <!-- Bottom Quick-Select Strip for all 8 models -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[96vw] overflow-x-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-lg px-3 py-2 flex items-center gap-2">
+        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1 shrink-0">Focus:</span>
+        <div id="showroomFocusBar" class="flex items-center gap-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION (Replaces alert/confirm) -->
+  <div id="cadToast" class="pointer-events-none fixed bottom-5 right-5 z-50 opacity-0 translate-y-2 transition-all duration-200 bg-zinc-900 text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-xl border border-zinc-700">
+    Exported DXF
+  </div>
+
+<script>
+/* ============================================================================
+ * 0. STUDIO & CAD BACKGROUND THEMES (Studio White, Pastel Yellow, Pastel Blue, Navy Blue)
+ * ============================================================================ */
+const BACKGROUND_THEMES = {
+  white: {
+    id: 'white',
+    name: 'Studio White',
+    swatchHex: '#ffffff',
+    paperHex: '#ffffff',
+    paperRadialHex: '#f4f4f5',
+    pageBgHex: '#f8fafc',
+    modalGridBg: '#f1f5f9',
+    gridLine: 'rgba(203, 213, 225, 0.45)',
+    isDark: false,
+    cadInk: '#18181b',
+    cadHeaderInk: '#64748b',
+    cadGroundInk: '#94a3b8',
+    dimLine: '#1d4ed8',
+    dimExt: 'rgba(29, 78, 216, 0.35)',
+    dimPillBg: 'rgba(255, 255, 255, 0.94)',
+    dimText: '#1e3a8a',
+    shadowOpacity: 0.12,
+    threeCageColor: 0x3b82f6
+  },
+  pastelYellow: {
+    id: 'pastelYellow',
+    name: 'Pastel Yellow',
+    swatchHex: '#fef08a',
+    paperHex: '#fefce8',
+    paperRadialHex: '#fef3c7',
+    pageBgHex: '#fef9c3',
+    modalGridBg: '#fef3c7',
+    gridLine: 'rgba(217, 119, 6, 0.16)',
+    isDark: false,
+    cadInk: '#1c1917',
+    cadHeaderInk: '#78350f',
+    cadGroundInk: '#b45309',
+    dimLine: '#b45309',
+    dimExt: 'rgba(180, 83, 9, 0.35)',
+    dimPillBg: 'rgba(254, 252, 232, 0.94)',
+    dimText: '#78350f',
+    shadowOpacity: 0.13,
+    threeCageColor: 0xd97706
+  },
+  pastelBlue: {
+    id: 'pastelBlue',
+    name: 'Pastel Blue',
+    swatchHex: '#bae6fd',
+    paperHex: '#f0f9ff',
+    paperRadialHex: '#e0f2fe',
+    pageBgHex: '#e0f2fe',
+    modalGridBg: '#e0f2fe',
+    gridLine: 'rgba(2, 132, 199, 0.16)',
+    isDark: false,
+    cadInk: '#0f172a',
+    cadHeaderInk: '#0369a1',
+    cadGroundInk: '#0284c7',
+    dimLine: '#0369a1',
+    dimExt: 'rgba(3, 105, 161, 0.35)',
+    dimPillBg: 'rgba(240, 249, 255, 0.94)',
+    dimText: '#0c4a6e',
+    shadowOpacity: 0.13,
+    threeCageColor: 0x0284c7
+  },
+  navyBlue: {
+    id: 'navyBlue',
+    name: 'Navy Blue',
+    swatchHex: '#0f172a',
+    paperHex: '#0f172a',
+    paperRadialHex: '#1e293b',
+    pageBgHex: '#0b1120',
+    modalGridBg: '#0b1120',
+    gridLine: 'rgba(148, 163, 184, 0.14)',
+    isDark: true,
+    cadInk: '#f8fafc',
+    cadHeaderInk: '#93c5fd',
+    cadGroundInk: '#64748b',
+    dimLine: '#38bdf8',
+    dimExt: 'rgba(56, 189, 248, 0.35)',
+    dimPillBg: 'rgba(15, 23, 42, 0.94)',
+    dimText: '#7dd3fc',
+    shadowOpacity: 0.36,
+    threeCageColor: 0x38bdf8
+  }
+};
+
+/* ============================================================================
+ * 1. SINGLE SOURCE OF TRUTH: CATALOG DEFINITIONS & PARAMETRIC GEOMETRY ENGINE
+ *    Exact match to the 8 uploaded catalog images:
+ *    BY-D1126, BY-D1108, BY-D1044, BY-Z93B, BY-Z68, BY-Z93, BY-S08, BY-S02
+ * ============================================================================ */
+
+const WOOD_FINISHES = {
+  mediumWalnut:  { id: 'mediumWalnut',  name: 'Medium Walnut',       hex: '#7c5333', grain: '#58371e', roughness: 0.48 },
+  naturalOak:    { id: 'naturalOak',    name: 'Natural Light Oak',   hex: '#b88d63', grain: '#946b43', roughness: 0.52 },
+  darkWalnut:    { id: 'darkWalnut',    name: 'Dark Walnut',         hex: '#5d3e28', grain: '#3c2617', roughness: 0.45 },
+  honeyWalnut:   { id: 'honeyWalnut',   name: 'Warm Honey Walnut',   hex: '#845432', grain: '#5e381d', roughness: 0.42 },
+  espressoWalnut:{ id: 'espressoWalnut',name: 'Deep Espresso Walnut',hex: '#462e22', grain: '#2b1a12', roughness: 0.42 },
+  lightAshOak:   { id: 'lightAshOak',   name: 'Light Nordic Oak',    hex: '#c69e74', grain: '#a37b52', roughness: 0.54 }
+};
+
+const FABRIC_FINISHES = {
+  oatmealBoucle: { id: 'oatmealBoucle', name: 'Warm Oatmeal Bouclé', hex: '#d7cdc5', type: 'boucle',   roughness: 0.92 },
+  ivoryBoucle:   { id: 'ivoryBoucle',   name: 'Ivory White Bouclé',  hex: '#ecebe7', type: 'boucle',   roughness: 0.94 },
+  oliveChenille: { id: 'oliveChenille', name: 'Deep Olive Chenille', hex: '#434928', type: 'chenille', roughness: 0.86 },
+  creamLinen:    { id: 'creamLinen',    name: 'Warm Cream Linen',    hex: '#eae6df', type: 'linen',    roughness: 0.88 },
+  coolOatLinen:  { id: 'coolOatLinen',  name: 'Cool Oatmeal Linen',  hex: '#d2cfc9', type: 'linen',    roughness: 0.88 }
+};
+
+const CATALOG_ITEMS = [
+  {
+    code: 'BY-D1126',
+    name: 'Curved Oval Back Dining Chair',
+    category: 'DINING CHAIR',
+    catalogDimLabel: 'W53*D56.5*H83cm',
+    hasUpholstery: true,
+    extendable: false,
+    isRound: false,
+    defaults: { W: 530, D: 565, H: 830, SH: 465, ext: 0, wood: 'mediumWalnut', fabric: 'oatmealBoucle' },
+    notes: 'Curved oval oatmeal bouclé backrest, rear walnut posts extending past top with black side bolts & chrome glides.'
+  },
+  {
+    code: 'BY-D1108',
+    name: 'Plush Bouclé Dining Chair',
+    category: 'DINING CHAIR',
+    catalogDimLabel: 'W51*D57*H81.5cm',
+    hasUpholstery: true,
+    extendable: false,
+    isRound: false,
+    defaults: { W: 510, D: 570, H: 815, SH: 465, ext: 0, wood: 'naturalOak', fabric: 'ivoryBoucle' },
+    notes: 'Thick ivory bouclé rounded backrest mounted atop tapered natural oak rear legs with recessed X-stretcher.'
+  },
+  {
+    code: 'BY-D1044',
+    name: 'Tub Lounge Dining Chair',
+    category: 'LOUNGE CHAIR',
+    catalogDimLabel: 'W66*D66*H73cm',
+    hasUpholstery: true,
+    extendable: false,
+    isRound: false,
+    defaults: { W: 660, D: 660, H: 730, SH: 455, ext: 0, wood: 'darkWalnut', fabric: 'oliveChenille' },
+    notes: 'Wrap-around olive green chenille barrel back & arms with curved bentwood walnut corner knees.'
+  },
+  {
+    code: 'BY-Z93B',
+    name: 'Extendable Dining Table (D90)',
+    category: 'DINING TABLE',
+    catalogDimLabel: 'W160(200)*D90*H75',
+    hasUpholstery: false,
+    extendable: true,
+    isRound: false,
+    defaults: { W: 1600, D: 900, H: 750, SH: 645, ext: 0, wood: 'honeyWalnut', fabric: 'oatmealBoucle' },
+    notes: 'Warm honey walnut extendable top (1600→2000mm), R35 rounded corners, butterfly leaf seams & flush corner round legs.'
+  },
+  {
+    code: 'BY-Z68',
+    name: 'Round Solid Oak Coffee Table',
+    category: 'COFFEE TABLE',
+    catalogDimLabel: 'φ78*H45cm',
+    hasUpholstery: false,
+    extendable: false,
+    isRound: true,
+    defaults: { W: 780, D: 780, H: 450, SH: 422, ext: 0, wood: 'naturalOak', fabric: 'oatmealBoucle' },
+    notes: 'Ø780mm circular natural oak top with bullnose edge & 3 outward-splayed tapered legs at 120°.'
+  },
+  {
+    code: 'BY-Z93',
+    name: 'Extendable Dining Table (D80)',
+    category: 'DINING TABLE',
+    catalogDimLabel: 'W160(200)*D80*H75',
+    hasUpholstery: false,
+    extendable: true,
+    isRound: false,
+    defaults: { W: 1600, D: 800, H: 750, SH: 645, ext: 0, wood: 'espressoWalnut', fabric: 'oatmealBoucle' },
+    notes: 'Deep espresso walnut extendable top (1600→2000mm), 800mm depth, butterfly leaf seams & flush corner round legs.'
+  },
+  {
+    code: 'BY-S08',
+    name: '2-Seater Nordic Loveseat Sofa',
+    category: '2-SEATER SOFA',
+    catalogDimLabel: 'W132*D84*H80cm',
+    hasUpholstery: true,
+    extendable: false,
+    isRound: false,
+    defaults: { W: 1320, D: 840, H: 800, SH: 425, ext: 0, wood: 'naturalOak', fabric: 'creamLinen' },
+    notes: 'Natural oak open-arm frame with cantilevered flat armrests, angled back & warm cream linen bench cushions.'
+  },
+  {
+    code: 'BY-S02',
+    name: '3-Seater Sofa w/ Lumbar Pillows',
+    category: '3-SEATER SOFA',
+    catalogDimLabel: 'W178*D67*H87cm',
+    hasUpholstery: true,
+    extendable: false,
+    isRound: false,
+    defaults: { W: 1780, D: 670, H: 870, SH: 430, ext: 0, wood: 'lightAshOak', fabric: 'coolOatLinen' },
+    notes: '3-cushion light oak frame with 3 lumbar throw pillows, wide flat armrests & double dowel joinery on front posts.'
+  }
+];
+
+/* Application State */
+const state = {
+  selectedCode: 'BY-D1126',
+  workspaceMode: 'split', // 'split' | '2d' | '3d'
+  bgTheme: 'white',       // 'white' | 'pastelYellow' | 'pastelBlue' | 'navyBlue'
+  paramsByCode: {},
+  layers: { wood: true, uphl: true, hdwr: true, dims: true },
+  show3DBBox: true,
+  show3DWireframe: false,
+  dimHitBoxes: [],
+  activeEditDim: null,
+  showroomExtended: false
+};
+
+// Initialize per-item parametric state
+CATALOG_ITEMS.forEach(item => {
+  state.paramsByCode[item.code] = { ...item.defaults };
+});
+
+function getCurrentItem() {
+  return CATALOG_ITEMS.find(i => i.code === state.selectedCode);
+}
+
+function getCurrentParams() {
+  return state.paramsByCode[state.selectedCode];
+}
+
+function getBgTheme() {
+  return BACKGROUND_THEMES[state.bgTheme] || BACKGROUND_THEMES.white;
+}
+
+/* ============================================================================
+ * BACKGROUND THEME ENGINE (Updates CSS Variables, 2D CAD Ink, 3D Floor & Modals)
+ * ============================================================================ */
+function renderBgThemeSwatches(containerId) {
+  const wrap = document.getElementById(containerId);
+  if (!wrap) return;
+  wrap.innerHTML = Object.values(BACKGROUND_THEMES).map(t => {
+    const active = state.bgTheme === t.id;
+    return `
+      <button onclick="setBackgroundTheme('${t.id}')" title="${t.name}"
+        class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+          active
+            ? 'bg-zinc-900 text-white shadow-xs ring-1 ring-zinc-900'
+            : 'bg-white/80 hover:bg-white text-zinc-700 border border-slate-300/80'
+        }">
+        <span class="w-3 h-3 rounded-full border ${t.id === 'white' ? 'border-slate-400' : 'border-white/60'} shrink-0" style="background:${t.swatchHex}"></span>
+        <span class="hidden md:inline">${t.name.replace('Studio ', '')}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function setBackgroundTheme(themeId) {
+  if (!BACKGROUND_THEMES[themeId]) return;
+  state.bgTheme = themeId;
+  const theme = getBgTheme();
+
+  // 1. Update CSS custom properties for 2D CAD sheet & 3D studio radial backdrop
+  const root = document.documentElement;
+  root.style.setProperty('--cad-bg', theme.pageBgHex);
+  root.style.setProperty('--cad-paper', theme.paperHex);
+  root.style.setProperty('--cad-paper-radial', theme.paperRadialHex);
+  root.style.setProperty('--cad-grid', theme.gridLine);
+
+  // 2. Update Header & Modal Theme Swatch Pills
+  renderBgThemeSwatches('bgThemeSelector');
+  renderBgThemeSwatches('modal2DBgSwatches');
+  renderBgThemeSwatches('modal3DBgSwatches');
+
+  // 3. Update 2D header badge & 3D Studio overlay typography contrast for Navy Blue vs Light themes
+  const badge2D = document.getElementById('badge2DTheme');
+  if (badge2D) badge2D.textContent = `${theme.name} · Click dim to edit`;
+
+  const overlayBox = document.getElementById('overlay3DCaptionBox');
+  const overlayHint = document.getElementById('overlay3DHint');
+  if (overlayBox) {
+    overlayBox.className = `pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 text-center z-10 select-none transition-colors duration-200 ${
+      theme.isDark ? 'text-white drop-shadow-sm' : 'text-zinc-900'
+    }`;
+  }
+  if (overlayHint) {
+    overlayHint.className = `pointer-events-none absolute top-3 left-3 text-[11px] font-medium ${
+      theme.isDark ? 'text-slate-300' : 'text-slate-400'
+    }`;
+  }
+
+  // 4. Update Single 3D Studio floor shadow opacity & bounding cage color
+  if (studioFloorMat) {
+    studioFloorMat.opacity = theme.shadowOpacity;
+    studioFloorMat.needsUpdate = true;
+  }
+  rebuildStudioMesh();
+
+  // 5. Re-render Single 2D Orthographic CAD sheet with theme ink colors
+  render2DOrthographicSheet(document.getElementById('cad2dCanvas'), getCurrentItem(), getCurrentParams(), { collectHitBoxes: true });
+
+  // 6. If All Furniture 2D Summary Modal is open, refresh its background & 2D canvases
+  const modal2D = document.getElementById('modalAll2D');
+  const scrollWrap2D = document.getElementById('all2DScrollWrap');
+  if (scrollWrap2D) {
+    scrollWrap2D.style.backgroundColor = theme.modalGridBg;
+  }
+  if (modal2D && !modal2D.classList.contains('hidden')) {
+    document.querySelectorAll('.summary-2d-canvas').forEach(cv => {
+      const code = cv.getAttribute('data-code');
+      const item = CATALOG_ITEMS.find(i => i.code === code);
+      render2DOrthographicSheet(cv, item, state.paramsByCode[code], { compact: true, collectHitBoxes: false });
+    });
+  }
+
+  // 7. If All Furniture 3D Summary Modal is open, refresh floor shadow & floating tag theme
+  if (showFloorMat) {
+    showFloorMat.opacity = theme.shadowOpacity;
+    showFloorMat.needsUpdate = true;
+  }
+  if (!document.getElementById('modalAll3D').classList.contains('hidden')) {
+    rebuildShowroomModels();
+  }
+}
+
+/* ============================================================================
+ * 2. SINGLE SOURCE OF TRUTH: computeGeometry(item, p)
+ * ============================================================================ */
+function computeGeometry(item, p) {
+  const effectiveW = item.extendable ? (p.ext ? p.W + 400 : p.W) : p.W;
+  const D = item.isRound ? effectiveW : p.D;
+  const H = p.H;
+  const SH = p.SH;
+
+  const g = {
+    code: item.code,
+    W: effectiveW,
+    baseW: p.W,
+    D: D,
+    H: H,
+    SH: SH,
+    ext: p.ext || 0,
+    isRound: !!item.isRound,
+    extendable: !!item.extendable,
+    hasUpholstery: item.hasUpholstery,
+    wood: WOOD_FINISHES[p.wood] || WOOD_FINISHES.mediumWalnut,
+    fabric: FABRIC_FINISHES[p.fabric] || FABRIC_FINISHES.oatmealBoucle
+  };
+
+  if (item.code === 'BY-D1126') {
+    g.seatThick = 68;
+    g.seatTopY = SH;
+    g.seatBotY = SH - g.seatThick;
+    g.seatW = effectiveW * 0.90;
+    g.seatD = D * 0.84;
+    g.seatZCenter = 24;
+    g.apronH = 44;
+    g.apronBotY = g.seatBotY - g.apronH;
+    g.legTopR = 19;
+    g.legBotR = 12;
+    g.frontLegX = g.seatW * 0.41;
+    g.frontLegZ = g.seatZCenter + g.seatD * 0.37;
+    g.rearLegBotX = g.seatW * 0.39;
+    g.rearLegBotZ = -D * 0.46;
+    g.rearLegSeatX = g.seatW * 0.37;
+    g.rearLegSeatZ = -D * 0.33;
+    g.rearPostTopX = g.seatW * 0.36;
+    g.rearPostTopZ = -D * 0.44;
+    g.rearPostTopY = H;
+    g.backW = effectiveW * 0.95;
+    g.backH = 245;
+    g.backThick = 64;
+    g.backCenterY = H - 15 - g.backH * 0.5;
+    g.backCenterZ = -D * 0.38;
+  }
+  else if (item.code === 'BY-D1108') {
+    g.seatThick = 76;
+    g.seatTopY = SH;
+    g.seatBotY = SH - g.seatThick;
+    g.seatW = effectiveW * 0.94;
+    g.seatD = D * 0.85;
+    g.seatZCenter = 26;
+    g.apronH = 42;
+    g.apronBotY = g.seatBotY - g.apronH;
+    g.legTopR = 19;
+    g.legBotR = 12.5;
+    g.frontLegX = g.seatW * 0.41;
+    g.frontLegZ = g.seatZCenter + g.seatD * 0.37;
+    g.rearLegBotX = g.seatW * 0.40;
+    g.rearLegBotZ = -D * 0.46;
+    g.rearLegSeatX = g.seatW * 0.37;
+    g.rearLegSeatZ = -D * 0.33;
+    g.backW = effectiveW * 0.96;
+    g.backH = 265;
+    g.backThick = 78;
+    g.backCenterY = H - g.backH * 0.5;
+    g.backCenterZ = -D * 0.37;
+    g.rearPostTopX = g.seatW * 0.34;
+    g.rearPostTopZ = -D * 0.39;
+    g.rearPostTopY = g.backCenterY - g.backH * 0.36;
+  }
+  else if (item.code === 'BY-D1044') {
+    g.seatThick = 92;
+    g.seatTopY = SH;
+    g.seatBotY = SH - g.seatThick;
+    g.seatW = effectiveW * 0.86;
+    g.seatD = D * 0.82;
+    g.seatZCenter = 20;
+    g.frameRailY = g.seatBotY - 22;
+    g.legTopR = 21;
+    g.legBotR = 13;
+    g.frontLegTopX = g.seatW * 0.40;
+    g.frontLegTopZ = g.seatZCenter + g.seatD * 0.36;
+    g.frontLegBotX = effectiveW * 0.44;
+    g.frontLegBotZ = D * 0.44;
+    g.rearLegTopX = g.seatW * 0.38;
+    g.rearLegTopZ = -D * 0.32;
+    g.rearLegBotX = effectiveW * 0.43;
+    g.rearLegBotZ = -D * 0.44;
+    g.tubOuterR = effectiveW * 0.49;
+    g.tubInnerR = effectiveW * 0.37;
+    g.tubBackH = H - g.seatBotY;
+    g.tubArmH = (H - g.seatBotY) * 0.64;
+  }
+  else if (item.code === 'BY-Z93B' || item.code === 'BY-Z93') {
+    g.topThick = 28;
+    g.topY = H;
+    g.topBotY = H - g.topThick;
+    g.cornerR = 36;
+    g.legR = 26;
+    g.apronH = 74;
+    g.apronBotY = g.topBotY - g.apronH;
+    g.legX = effectiveW * 0.5 - g.legR - 6;
+    g.legZ = D * 0.5 - g.legR - 6;
+    g.leafW = 400;
+  }
+  else if (item.code === 'BY-Z68') {
+    g.radius = effectiveW * 0.5;
+    g.topThick = 28;
+    g.topY = H;
+    g.topBotY = H - g.topThick;
+    g.legTopR = 24;
+    g.legBotR = 14;
+    g.legTopRadial = g.radius * 0.58;
+    g.legBotRadial = g.radius * 0.84;
+    g.legAngles = [Math.PI / 2, Math.PI / 2 + (2 * Math.PI) / 3, Math.PI / 2 + (4 * Math.PI) / 3];
+  }
+  else if (item.code === 'BY-S08') {
+    g.legThickW = 36;
+    g.legThickD = 44;
+    g.armH = 585;
+    g.armThick = 26;
+    g.armW = 68;
+    g.armLen = D * 0.94;
+    g.railH = 54;
+    g.railBotY = 175;
+    g.seatThick = 145;
+    g.seatBotY = g.railBotY + g.railH - 12;
+    g.seatTopY = SH;
+    g.innerW = effectiveW - g.legThickW * 2;
+    g.backThick = 155;
+    g.backTopY = H;
+    g.backTiltRad = 0.16;
+  }
+  else if (item.code === 'BY-S02') {
+    g.legThickW = 38;
+    g.legThickD = 46;
+    g.armH = 575;
+    g.armThick = 26;
+    g.armW = 72;
+    g.armLen = D * 0.96;
+    g.railH = 62;
+    g.railBotY = 165;
+    g.seatThick = 145;
+    g.seatBotY = g.railBotY + g.railH - 8;
+    g.seatTopY = SH;
+    g.innerW = effectiveW - g.legThickW * 2;
+    g.cushionCount = 3;
+    g.cushionW = g.innerW / 3;
+    g.backThick = 145;
+    g.backTopY = H;
+    g.pillowW = g.cushionW * 0.86;
+    g.pillowH = 265;
+    g.pillowThick = 105;
+  }
+
+  return g;
+}
+
+function formatCatalogDimString(item, p) {
+  const g = computeGeometry(item, p);
+  const wCm = +(g.baseW / 10).toFixed(1);
+  const dCm = +(g.D / 10).toFixed(1);
+  const hCm = +(g.H / 10).toFixed(1);
+  if (item.isRound) return `φ${wCm}*H${hCm}cm`;
+  if (item.extendable) {
+    const extCm = +((g.baseW + 400) / 10).toFixed(1);
+    return `W${wCm}(${extCm})*D${dCm}*H${hCm}`;
+  }
+  return `W${wCm}*D${dCm}*H${hCm}cm`;
+}
+
+/* ============================================================================
+ * 3. PROCEDURAL PBR TEXTURE GENERATOR (BOUCLÉ, CHENILLE, LINEN, WOOD GRAIN)
+ * ============================================================================ */
+const textureCache = {};
+
+function getWoodTexture(woodObj) {
+  const key = 'wood_' + woodObj.id;
+  if (textureCache[key]) return textureCache[key];
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = woodObj.hex;
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 512;
+    const w = 0.6 + Math.random() * 2.2;
+    ctx.strokeStyle = woodObj.grain;
+    ctx.globalAlpha = 0.08 + Math.random() * 0.16;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    const wave = (Math.random() - 0.5) * 14;
+    ctx.bezierCurveTo(x + wave, 170, x - wave, 340, x + wave * 0.5, 512);
+    ctx.stroke();
+  }
+
+  ctx.globalAlpha = 0.09;
+  ctx.strokeStyle = woodObj.grain;
+  for (let k = 0; k < 14; k++) {
+    const cx = 60 + Math.random() * 392;
+    const cy = Math.random() * 512;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 12 + Math.random() * 22, 95 + Math.random() * 140, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  textureCache[key] = tex;
+  return tex;
+}
+
+function getFabricTextures(fabricObj) {
+  const key = 'fab_' + fabricObj.id;
+  if (textureCache[key]) return textureCache[key];
+
+  const size = 256;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = size;
+  colCanvas.height = size;
+  const cCtx = colCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  cCtx.fillStyle = fabricObj.hex;
+  cCtx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  if (fabricObj.type === 'boucle') {
+    for (let i = 0; i < 3600; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const r = 1.1 + Math.random() * 1.9;
+      const bright = Math.random() > 0.45;
+      cCtx.fillStyle = bright ? 'rgba(255,255,255,0.22)' : 'rgba(40,35,30,0.16)';
+      cCtx.beginPath();
+      cCtx.arc(x, y, r, 0, Math.PI * 2);
+      cCtx.fill();
+
+      bCtx.fillStyle = bright ? 'rgba(255,255,255,0.55)' : 'rgba(20,20,20,0.45)';
+      bCtx.beginPath();
+      bCtx.arc(x, y, r, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  } else if (fabricObj.type === 'chenille') {
+    for (let i = 0; i < 2400; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      cCtx.fillStyle = Math.random() > 0.5 ? 'rgba(180,195,120,0.10)' : 'rgba(15,20,8,0.16)';
+      cCtx.fillRect(x, y, 1.5, 4 + Math.random() * 5);
+
+      bCtx.fillStyle = Math.random() > 0.5 ? 'rgba(220,220,220,0.35)' : 'rgba(50,50,50,0.35)';
+      bCtx.fillRect(x, y, 1.5, 4);
+    }
+  } else {
+    for (let x = 0; x < size; x += 3) {
+      cCtx.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(60,55,48,0.08)';
+      cCtx.fillRect(x, 0, 1.2, size);
+      bCtx.fillStyle = x % 6 === 0 ? '#b8b8b8' : '#585858';
+      bCtx.fillRect(x, 0, 1.2, size);
+    }
+    for (let y = 0; y < size; y += 3) {
+      cCtx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(60,55,48,0.08)';
+      cCtx.fillRect(0, y, size, 1.2);
+      bCtx.fillStyle = y % 6 === 0 ? '#c0c0c0' : '#505050';
+      bCtx.fillRect(0, y, size, 1.2);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  map.wrapS = map.wrapT = bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 4);
+  bumpMap.repeat.set(4, 4);
+
+  const pair = { map, bumpMap };
+  textureCache[key] = pair;
+  return pair;
+}
+
+/* ============================================================================
+ * 4. 3D MESH BUILDER (THREE.JS) — HIGH-CRAFT PROCEDURAL FURNITURE MODELS
+ * ============================================================================ */
+function makeRoundedBoxGeometry(width, height, depth, radius, smoothness = 4) {
+  const shape = new THREE.Shape();
+  const eps = 0.00001;
+  const r = Math.min(radius, width * 0.48, height * 0.48, depth * 0.48) - eps;
+  const x = -width / 2;
+  const y = -height / 2;
+
+  shape.moveTo(x, y + r);
+  shape.lineTo(x, y + height - r);
+  shape.quadraticCurveTo(x, y + height, x + r, y + height);
+  shape.lineTo(x + width - r, y + height);
+  shape.quadraticCurveTo(x + width, y + height, x + width, y + height - r);
+  shape.lineTo(x + width, y + r);
+  shape.quadraticCurveTo(x + width, y, x + width - r, y);
+  shape.lineTo(x + r, y);
+  shape.quadraticCurveTo(x, y, x, y + r);
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - r * 2,
+    bevelEnabled: true,
+    bevelSegments: smoothness,
+    steps: 1,
+    bevelSize: r,
+    bevelThickness: r,
+    curveSegments: smoothness * 2
+  });
+  geom.center();
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function makeStrutBetweenPoints(p1, p2, rBot, rTop, radialSegs = 18) {
+  const dir = new THREE.Vector3().subVectors(p2, p1);
+  const len = dir.length();
+  const geom = new THREE.CylinderGeometry(rTop, rBot, len, radialSegs);
+  const mesh = new THREE.Mesh(geom);
+  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return mesh;
+}
+
+function buildFurniture3DGroup(item, p, options = {}) {
+  const g = computeGeometry(item, p);
+  const layers = options.layers || { wood: true, uphl: true, hdwr: true, dims: true };
+  const wire = !!options.wireframe;
+  const showBBox = !!options.showBBox;
+  const theme = getBgTheme();
+
+  const root = new THREE.Group();
+  root.userData.code = item.code;
+
+  const woodTex = getWoodTexture(g.wood);
+  const woodMat = new THREE.MeshStandardMaterial({
+    map: woodTex,
+    roughness: g.wood.roughness,
+    metalness: 0.04,
+    wireframe: wire
+  });
+
+  const fabTex = getFabricTextures(g.fabric);
+  const uphlMat = new THREE.MeshStandardMaterial({
+    map: fabTex.map,
+    bumpMap: fabTex.bumpMap,
+    bumpScale: g.fabric.type === 'boucle' ? 3.2 : 1.6,
+    roughness: g.fabric.roughness,
+    metalness: 0.01,
+    wireframe: wire
+  });
+
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xd4d4d8,
+    roughness: 0.25,
+    metalness: 0.85,
+    wireframe: wire
+  });
+
+  const blackBoltMat = new THREE.MeshStandardMaterial({
+    color: 0x18181b,
+    roughness: 0.4,
+    metalness: 0.6,
+    wireframe: wire
+  });
+
+  const woodGrp = new THREE.Group();
+  const uphlGrp = new THREE.Group();
+  const hdwrGrp = new THREE.Group();
+
+  const S = 0.001;
+
+  if (item.code === 'BY-D1126') {
+    const seatGeom = makeRoundedBoxGeometry(g.seatW * S, g.seatThick * S, g.seatD * S, 24 * S, 5);
+    const seatMesh = new THREE.Mesh(seatGeom, uphlMat);
+    seatMesh.position.set(0, (g.seatBotY + g.seatThick * 0.5) * S, g.seatZCenter * S);
+    seatMesh.castShadow = seatMesh.receiveShadow = true;
+    uphlGrp.add(seatMesh);
+
+    const backGeom = makeRoundedBoxGeometry(g.backW * S, g.backH * S, g.backThick * S, 30 * S, 6);
+    const pos = backGeom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const normX = vx / (g.backW * S * 0.5);
+      const ovalPinch = Math.max(0.55, 1.0 - 0.34 * normX * normX);
+      const curveZ = 38 * S * (normX * normX);
+      pos.setY(i, vy * ovalPinch);
+      pos.setZ(i, vz + curveZ);
+    }
+    backGeom.computeVertexNormals();
+    const backMesh = new THREE.Mesh(backGeom, uphlMat);
+    backMesh.position.set(0, g.backCenterY * S, g.backCenterZ * S);
+    backMesh.rotation.x = -0.14;
+    backMesh.castShadow = backMesh.receiveShadow = true;
+    uphlGrp.add(backMesh);
+
+    [-1, 1].forEach(side => {
+      const fBot = new THREE.Vector3(side * g.frontLegX * S, 8 * S, g.frontLegZ * S);
+      const fTop = new THREE.Vector3(side * g.frontLegX * S, g.seatBotY * S, g.frontLegZ * S);
+      const fLeg = makeStrutBetweenPoints(fBot, fTop, g.legBotR * S, g.legTopR * S);
+      fLeg.material = woodMat;
+      fLeg.castShadow = fLeg.receiveShadow = true;
+      woodGrp.add(fLeg);
+
+      const fGlide = new THREE.Mesh(new THREE.CylinderGeometry(g.legBotR * S * 0.92, g.legBotR * S * 0.85, 8 * S, 16), chromeMat);
+      fGlide.position.set(side * g.frontLegX * S, 4 * S, g.frontLegZ * S);
+      hdwrGrp.add(fGlide);
+
+      const curvePts = [
+        new THREE.Vector3(side * g.rearLegBotX * S, 8 * S, g.rearLegBotZ * S),
+        new THREE.Vector3(side * g.rearLegSeatX * S, g.seatBotY * S, g.rearLegSeatZ * S),
+        new THREE.Vector3(side * g.rearPostTopX * S, g.backCenterY * S, (g.backCenterZ - 14) * S),
+        new THREE.Vector3(side * g.rearPostTopX * S, (g.rearPostTopY - 12) * S, g.rearPostTopZ * S)
+      ];
+      const curve = new THREE.CatmullRomCurve3(curvePts);
+      const tubeGeom = new THREE.TubeGeometry(curve, 28, g.legTopR * 0.88 * S, 16, false);
+      const rearPost = new THREE.Mesh(tubeGeom, woodMat);
+      rearPost.castShadow = rearPost.receiveShadow = true;
+      woodGrp.add(rearPost);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(g.legTopR * 0.88 * S, 16, 12), woodMat);
+      cap.position.copy(curvePts[3]);
+      woodGrp.add(cap);
+
+      const bolt = new THREE.Mesh(new THREE.SphereGeometry(5.5 * S, 12, 10), blackBoltMat);
+      bolt.position.set(side * (g.rearPostTopX + g.legTopR * 0.85) * S, g.backCenterY * S, (g.backCenterZ - 14) * S);
+      hdwrGrp.add(bolt);
+
+      const rGlide = new THREE.Mesh(new THREE.CylinderGeometry(g.legBotR * S * 0.92, g.legBotR * S * 0.85, 8 * S, 16), chromeMat);
+      rGlide.position.set(side * g.rearLegBotX * S, 4 * S, g.rearLegBotZ * S);
+      hdwrGrp.add(rGlide);
+
+      const sRail = makeStrutBetweenPoints(
+        new THREE.Vector3(side * g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+        new THREE.Vector3(side * g.rearLegSeatX * S, (g.seatBotY - 18) * S, g.rearLegSeatZ * S),
+        14 * S, 14 * S, 10
+      );
+      sRail.material = woodMat;
+      woodGrp.add(sRail);
+    });
+
+    const frontRail = makeStrutBetweenPoints(
+      new THREE.Vector3(-g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+      new THREE.Vector3(g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+      15 * S, 15 * S, 10
+    );
+    frontRail.material = woodMat;
+    woodGrp.add(frontRail);
+
+    const rearRail = makeStrutBetweenPoints(
+      new THREE.Vector3(-g.rearLegSeatX * S, (g.seatBotY - 18) * S, g.rearLegSeatZ * S),
+      new THREE.Vector3(g.rearLegSeatX * S, (g.seatBotY - 18) * S, g.rearLegSeatZ * S),
+      15 * S, 15 * S, 10
+    );
+    rearRail.material = woodMat;
+    woodGrp.add(rearRail);
+  }
+
+  else if (item.code === 'BY-D1108') {
+    const seatGeom = makeRoundedBoxGeometry(g.seatW * S, g.seatThick * S, g.seatD * S, 28 * S, 5);
+    const seatMesh = new THREE.Mesh(seatGeom, uphlMat);
+    seatMesh.position.set(0, (g.seatBotY + g.seatThick * 0.5) * S, g.seatZCenter * S);
+    seatMesh.castShadow = seatMesh.receiveShadow = true;
+    uphlGrp.add(seatMesh);
+
+    const backGeom = makeRoundedBoxGeometry(g.backW * S, g.backH * S, g.backThick * S, 36 * S, 6);
+    const pos = backGeom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const normX = vx / (g.backW * S * 0.5);
+      const ovalPinch = Math.max(0.64, 1.0 - 0.28 * normX * normX);
+      const curveZ = 34 * S * (normX * normX);
+      pos.setY(i, vy * ovalPinch);
+      pos.setZ(i, vz + curveZ);
+    }
+    backGeom.computeVertexNormals();
+    const backMesh = new THREE.Mesh(backGeom, uphlMat);
+    backMesh.position.set(0, g.backCenterY * S, g.backCenterZ * S);
+    backMesh.rotation.x = -0.11;
+    backMesh.castShadow = backMesh.receiveShadow = true;
+    uphlGrp.add(backMesh);
+
+    [-1, 1].forEach(side => {
+      const fBot = new THREE.Vector3(side * g.frontLegX * S, 8 * S, g.frontLegZ * S);
+      const fTop = new THREE.Vector3(side * g.frontLegX * S, g.seatBotY * S, g.frontLegZ * S);
+      const fLeg = makeStrutBetweenPoints(fBot, fTop, g.legBotR * S, g.legTopR * S);
+      fLeg.material = woodMat;
+      fLeg.castShadow = fLeg.receiveShadow = true;
+      woodGrp.add(fLeg);
+
+      const fGlide = new THREE.Mesh(new THREE.CylinderGeometry(g.legBotR * S * 0.9, g.legBotR * S * 0.85, 8 * S, 16), chromeMat);
+      fGlide.position.set(side * g.frontLegX * S, 4 * S, g.frontLegZ * S);
+      hdwrGrp.add(fGlide);
+
+      const rPts = [
+        new THREE.Vector3(side * g.rearLegBotX * S, 8 * S, g.rearLegBotZ * S),
+        new THREE.Vector3(side * g.rearLegSeatX * S, g.seatBotY * S, g.rearLegSeatZ * S),
+        new THREE.Vector3(side * g.rearPostTopX * S, g.rearPostTopY * S, g.rearPostTopZ * S)
+      ];
+      const rLeg = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 22, g.legTopR * 0.88 * S, 16, false), woodMat);
+      rLeg.castShadow = rLeg.receiveShadow = true;
+      woodGrp.add(rLeg);
+
+      const rGlide = new THREE.Mesh(new THREE.CylinderGeometry(g.legBotR * S * 0.9, g.legBotR * S * 0.85, 8 * S, 16), chromeMat);
+      rGlide.position.set(side * g.rearLegBotX * S, 4 * S, g.rearLegBotZ * S);
+      hdwrGrp.add(rGlide);
+
+      const sRail = makeStrutBetweenPoints(
+        new THREE.Vector3(side * g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+        new THREE.Vector3(side * g.rearLegSeatX * S, (g.seatBotY - 18) * S, g.rearLegSeatZ * S),
+        14 * S, 14 * S, 10
+      );
+      sRail.material = woodMat;
+      woodGrp.add(sRail);
+    });
+
+    const frontRail = makeStrutBetweenPoints(
+      new THREE.Vector3(-g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+      new THREE.Vector3(g.frontLegX * S, (g.seatBotY - 18) * S, g.frontLegZ * S),
+      15 * S, 15 * S, 10
+    );
+    frontRail.material = woodMat;
+    woodGrp.add(frontRail);
+  }
+
+  else if (item.code === 'BY-D1044') {
+    const seatGeom = makeRoundedBoxGeometry(g.seatW * S, g.seatThick * S, g.seatD * S, 28 * S, 5);
+    const seatMesh = new THREE.Mesh(seatGeom, uphlMat);
+    seatMesh.position.set(0, (g.seatBotY + g.seatThick * 0.5) * S, g.seatZCenter * S);
+    seatMesh.castShadow = seatMesh.receiveShadow = true;
+    uphlGrp.add(seatMesh);
+
+    const arcSegments = 40;
+    const startAng = Math.PI * 0.14;
+    const endAng = Math.PI * 0.86;
+    const wallThick = 76;
+    const rMid = (g.tubOuterR + g.tubInnerR) * 0.5;
+
+    for (let i = 0; i < arcSegments; i++) {
+      const t0 = i / arcSegments;
+      const t1 = (i + 1) / arcSegments;
+      const ang = startAng + (endAng - startAng) * ((t0 + t1) * 0.5);
+      const dAng = (endAng - startAng) / arcSegments;
+      const centerFactor = Math.sin(ang);
+      const segH = g.tubArmH + (g.tubBackH - g.tubArmH) * Math.pow(centerFactor, 0.72);
+      const segLen = rMid * dAng * 1.18;
+
+      const segGeom = makeRoundedBoxGeometry(segLen * S, segH * S, wallThick * S, 22 * S, 4);
+      const segMesh = new THREE.Mesh(segGeom, uphlMat);
+      segMesh.position.set(
+        Math.cos(ang) * rMid * S,
+        (g.seatBotY + segH * 0.5) * S,
+        -Math.sin(ang) * rMid * S + 45 * S
+      );
+      segMesh.rotation.y = ang - Math.PI * 0.5;
+      segMesh.castShadow = segMesh.receiveShadow = true;
+      uphlGrp.add(segMesh);
+    }
+
+    [-1, 1].forEach(side => {
+      const fCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * g.frontLegBotX * S, 6 * S, g.frontLegBotZ * S),
+        new THREE.Vector3(side * g.frontLegTopX * S, (g.frameRailY - 22) * S, g.frontLegTopZ * S),
+        new THREE.Vector3(side * (g.frontLegTopX - 35) * S, g.frameRailY * S, g.frontLegTopZ * S)
+      ]);
+      const fLeg = new THREE.Mesh(new THREE.TubeGeometry(fCurve, 24, g.legTopR * 0.85 * S, 16, false), woodMat);
+      fLeg.castShadow = fLeg.receiveShadow = true;
+      woodGrp.add(fLeg);
+
+      const rCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * g.rearLegBotX * S, 6 * S, g.rearLegBotZ * S),
+        new THREE.Vector3(side * g.rearLegTopX * S, (g.frameRailY - 22) * S, g.rearLegTopZ * S),
+        new THREE.Vector3(side * (g.rearLegTopX - 35) * S, g.frameRailY * S, g.rearLegTopZ * S)
+      ]);
+      const rLeg = new THREE.Mesh(new THREE.TubeGeometry(rCurve, 24, g.legTopR * 0.85 * S, 16, false), woodMat);
+      rLeg.castShadow = rLeg.receiveShadow = true;
+      woodGrp.add(rLeg);
+
+      const sideRail = makeStrutBetweenPoints(
+        new THREE.Vector3(side * g.frontLegTopX * S, g.frameRailY * S, g.frontLegTopZ * S),
+        new THREE.Vector3(side * g.rearLegTopX * S, g.frameRailY * S, g.rearLegTopZ * S),
+        16 * S, 16 * S, 12
+      );
+      sideRail.material = woodMat;
+      woodGrp.add(sideRail);
+
+      [
+        [g.frontLegBotX, g.frontLegBotZ],
+        [g.rearLegBotX, g.rearLegBotZ]
+      ].forEach(([lx, lz]) => {
+        const glide = new THREE.Mesh(new THREE.CylinderGeometry(g.legBotR * S, g.legBotR * S, 6 * S, 14), blackBoltMat);
+        glide.position.set(side * lx * S, 3 * S, lz * S);
+        hdwrGrp.add(glide);
+      });
+    });
+
+    const fRail = makeStrutBetweenPoints(
+      new THREE.Vector3(-g.frontLegTopX * S, g.frameRailY * S, g.frontLegTopZ * S),
+      new THREE.Vector3(g.frontLegTopX * S, g.frameRailY * S, g.frontLegTopZ * S),
+      16 * S, 16 * S, 12
+    );
+    fRail.material = woodMat;
+    woodGrp.add(fRail);
+  }
+
+  else if (item.code === 'BY-Z93B' || item.code === 'BY-Z93') {
+    if (g.ext === 0) {
+      const halfW = g.W * 0.5 - 1.5;
+      [-1, 1].forEach(side => {
+        const slab = new THREE.Mesh(makeRoundedBoxGeometry(halfW * S, g.topThick * S, g.D * S, 8 * S, 3), woodMat);
+        slab.position.set(side * (halfW * 0.5 + 1.5) * S, (g.topY - g.topThick * 0.5) * S, 0);
+        slab.castShadow = slab.receiveShadow = true;
+        woodGrp.add(slab);
+      });
+    } else {
+      const endW = (g.W - g.leafW) * 0.5 - 2;
+      [-1, 1].forEach(side => {
+        const slab = new THREE.Mesh(makeRoundedBoxGeometry(endW * S, g.topThick * S, g.D * S, 8 * S, 3), woodMat);
+        slab.position.set(side * (g.leafW * 0.5 + endW * 0.5 + 2) * S, (g.topY - g.topThick * 0.5) * S, 0);
+        slab.castShadow = slab.receiveShadow = true;
+        woodGrp.add(slab);
+      });
+      const centerLeaf = new THREE.Mesh(makeRoundedBoxGeometry((g.leafW - 2) * S, g.topThick * S, g.D * S, 6 * S, 3), woodMat);
+      centerLeaf.position.set(0, (g.topY - g.topThick * 0.5) * S, 0);
+      centerLeaf.castShadow = centerLeaf.receiveShadow = true;
+      woodGrp.add(centerLeaf);
+    }
+
+    const apronW = g.legX * 2;
+    const apronD = g.legZ * 2;
+    const apronY = g.topBotY - g.apronH * 0.5;
+    [-1, 1].forEach(sz => {
+      const longApron = new THREE.Mesh(new THREE.BoxGeometry(apronW * S, g.apronH * S, 24 * S), woodMat);
+      longApron.position.set(0, apronY * S, sz * (g.legZ - 6) * S);
+      longApron.castShadow = longApron.receiveShadow = true;
+      woodGrp.add(longApron);
+    });
+    [-1, 1].forEach(sx => {
+      const shortApron = new THREE.Mesh(new THREE.BoxGeometry(24 * S, g.apronH * S, apronD * S), woodMat);
+      shortApron.position.set(sx * (g.legX - 6) * S, apronY * S, 0);
+      shortApron.castShadow = shortApron.receiveShadow = true;
+      woodGrp.add(shortApron);
+    });
+
+    [-1, 1].forEach(sx => {
+      [-1, 1].forEach(sz => {
+        const legH = g.topY - 2;
+        const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(g.legR * S, g.legR * 0.94 * S, legH * S, 24), woodMat);
+        legMesh.position.set(sx * g.legX * S, (legH * 0.5) * S, sz * g.legZ * S);
+        legMesh.castShadow = legMesh.receiveShadow = true;
+        woodGrp.add(legMesh);
+      });
+    });
+  }
+
+  else if (item.code === 'BY-Z68') {
+    const r = g.radius * S;
+    const t = g.topThick * S;
+    const pts = [
+      new THREE.Vector2(0, -t * 0.5),
+      new THREE.Vector2(r - t * 0.45, -t * 0.5),
+      new THREE.Vector2(r, -t * 0.15),
+      new THREE.Vector2(r, t * 0.25),
+      new THREE.Vector2(r - t * 0.35, t * 0.5),
+      new THREE.Vector2(0, t * 0.5)
+    ];
+    const lathe = new THREE.LatheGeometry(pts, 64);
+    lathe.computeVertexNormals();
+    const topMesh = new THREE.Mesh(lathe, woodMat);
+    topMesh.position.set(0, (g.topY - g.topThick * 0.5) * S, 0);
+    topMesh.castShadow = topMesh.receiveShadow = true;
+    woodGrp.add(topMesh);
+
+    g.legAngles.forEach(ang => {
+      const pBot = new THREE.Vector3(Math.cos(ang) * g.legBotRadial * S, 0, Math.sin(ang) * g.legBotRadial * S);
+      const pTop = new THREE.Vector3(Math.cos(ang) * g.legTopRadial * S, g.topBotY * S, Math.sin(ang) * g.legTopRadial * S);
+      const leg = makeStrutBetweenPoints(pBot, pTop, g.legBotR * S, g.legTopR * S, 22);
+      leg.material = woodMat;
+      leg.castShadow = leg.receiveShadow = true;
+      woodGrp.add(leg);
+    });
+  }
+
+  else if (item.code === 'BY-S08') {
+    const seatD = g.D * 0.80;
+    const seatMesh = new THREE.Mesh(makeRoundedBoxGeometry(g.innerW * S, g.seatThick * S, seatD * S, 26 * S, 5), uphlMat);
+    seatMesh.position.set(0, (g.seatBotY + g.seatThick * 0.5) * S, 35 * S);
+    seatMesh.castShadow = seatMesh.receiveShadow = true;
+    uphlGrp.add(seatMesh);
+
+    const backH = g.backTopY - g.seatTopY + 35;
+    const backMesh = new THREE.Mesh(makeRoundedBoxGeometry(g.innerW * S, backH * S, g.backThick * S, 28 * S, 5), uphlMat);
+    backMesh.position.set(0, (g.seatTopY + backH * 0.45) * S, (-g.D * 0.5 + g.backThick * 0.68) * S);
+    backMesh.rotation.x = -g.backTiltRad;
+    backMesh.castShadow = backMesh.receiveShadow = true;
+    uphlGrp.add(backMesh);
+
+    const halfSpanX = (g.W - g.legThickW) * 0.5;
+    const frontZ = g.D * 0.41;
+    const rearBotZ = -g.D * 0.46;
+    const rearTopZ = -g.D * 0.34;
+
+    [-1, 1].forEach(side => {
+      const fLeg = new THREE.Mesh(new THREE.BoxGeometry(g.legThickW * S, g.armH * S, g.legThickD * S), woodMat);
+      fLeg.position.set(side * halfSpanX * S, (g.armH * 0.5) * S, frontZ * S);
+      fLeg.castShadow = fLeg.receiveShadow = true;
+      woodGrp.add(fLeg);
+
+      const rLeg = makeStrutBetweenPoints(
+        new THREE.Vector3(side * halfSpanX * S, 0, rearBotZ * S),
+        new THREE.Vector3(side * halfSpanX * S, g.armH * S, rearTopZ * S),
+        g.legThickW * 0.56 * S, g.legThickW * 0.56 * S, 8
+      );
+      rLeg.material = woodMat;
+      rLeg.castShadow = rLeg.receiveShadow = true;
+      woodGrp.add(rLeg);
+
+      const armGeom = makeRoundedBoxGeometry(g.armW * S, g.armThick * S, g.armLen * S, 6 * S, 3);
+      const armMesh = new THREE.Mesh(armGeom, woodMat);
+      armMesh.position.set(side * halfSpanX * S, (g.armH + g.armThick * 0.4) * S, 20 * S);
+      armMesh.castShadow = armMesh.receiveShadow = true;
+      woodGrp.add(armMesh);
+
+      const sRail = makeStrutBetweenPoints(
+        new THREE.Vector3(side * halfSpanX * S, (g.railBotY + g.railH * 0.5) * S, frontZ * S),
+        new THREE.Vector3(side * halfSpanX * S, (g.railBotY + g.railH * 0.5) * S, (rearBotZ + 25) * S),
+        22 * S, 22 * S, 8
+      );
+      sRail.material = woodMat;
+      woodGrp.add(sRail);
+    });
+
+    [frontZ, rearTopZ + 18].forEach(rz => {
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(g.innerW * S, g.railH * S, 28 * S), woodMat);
+      apron.position.set(0, (g.railBotY + g.railH * 0.5) * S, rz * S);
+      apron.castShadow = apron.receiveShadow = true;
+      woodGrp.add(apron);
+    });
+  }
+
+  else if (item.code === 'BY-S02') {
+    const seatD = g.D * 0.78;
+    const backH = g.backTopY - g.seatTopY + 30;
+
+    for (let i = 0; i < 3; i++) {
+      const cx = (i - 1) * g.cushionW;
+      const sCush = new THREE.Mesh(makeRoundedBoxGeometry((g.cushionW - 6) * S, g.seatThick * S, seatD * S, 22 * S, 4), uphlMat);
+      sCush.position.set(cx * S, (g.seatBotY + g.seatThick * 0.5) * S, 34 * S);
+      sCush.castShadow = sCush.receiveShadow = true;
+      uphlGrp.add(sCush);
+
+      const bCush = new THREE.Mesh(makeRoundedBoxGeometry((g.cushionW - 6) * S, backH * S, g.backThick * S, 22 * S, 4), uphlMat);
+      bCush.position.set(cx * S, (g.seatTopY + backH * 0.46) * S, (-g.D * 0.5 + g.backThick * 0.72) * S);
+      bCush.rotation.x = -0.11;
+      bCush.castShadow = bCush.receiveShadow = true;
+      uphlGrp.add(bCush);
+
+      const pGeom = makeRoundedBoxGeometry(g.pillowW * S, g.pillowH * S, g.pillowThick * S, 26 * S, 4);
+      const pPos = pGeom.attributes.position;
+      for (let k = 0; k < pPos.count; k++) {
+        const px = pPos.getX(k) / (g.pillowW * S * 0.5);
+        const py = pPos.getY(k) / (g.pillowH * S * 0.5);
+        const pz = pPos.getZ(k);
+        const bulge = 1.0 + 0.35 * Math.max(0, 1 - px * px) * Math.max(0, 1 - py * py);
+        pPos.setZ(k, pz * bulge);
+      }
+      pGeom.computeVertexNormals();
+      const pillow = new THREE.Mesh(pGeom, uphlMat);
+      pillow.position.set(cx * S, (g.seatTopY + g.pillowH * 0.48) * S, (-g.D * 0.5 + g.backThick + g.pillowThick * 0.65) * S);
+      pillow.rotation.x = -0.18;
+      pillow.castShadow = pillow.receiveShadow = true;
+      uphlGrp.add(pillow);
+    }
+
+    const halfSpanX = (g.W - g.legThickW) * 0.5;
+    const frontZ = g.D * 0.42;
+    const rearBotZ = -g.D * 0.46;
+    const rearTopZ = -g.D * 0.36;
+
+    [-1, 1].forEach(side => {
+      const fLeg = new THREE.Mesh(new THREE.BoxGeometry(g.legThickW * S, g.armH * S, g.legThickD * S), woodMat);
+      fLeg.position.set(side * halfSpanX * S, (g.armH * 0.5) * S, frontZ * S);
+      fLeg.castShadow = fLeg.receiveShadow = true;
+      woodGrp.add(fLeg);
+
+      [-14, 14].forEach(dy => {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(4.2 * S, 4.2 * S, (g.legThickW + 2) * S, 12), blackBoltMat);
+        pin.rotation.z = Math.PI * 0.5;
+        pin.position.set(side * halfSpanX * S, (g.railBotY + g.railH * 0.5 + dy) * S, frontZ * S);
+        hdwrGrp.add(pin);
+      });
+
+      const rLeg = makeStrutBetweenPoints(
+        new THREE.Vector3(side * halfSpanX * S, 0, rearBotZ * S),
+        new THREE.Vector3(side * halfSpanX * S, g.armH * S, rearTopZ * S),
+        g.legThickW * 0.55 * S, g.legThickW * 0.55 * S, 8
+      );
+      rLeg.material = woodMat;
+      rLeg.castShadow = rLeg.receiveShadow = true;
+      woodGrp.add(rLeg);
+
+      const armMesh = new THREE.Mesh(makeRoundedBoxGeometry(g.armW * S, g.armThick * S, g.armLen * S, 5 * S, 3), woodMat);
+      armMesh.position.set(side * halfSpanX * S, (g.armH + g.armThick * 0.42) * S, 24 * S);
+      armMesh.castShadow = armMesh.receiveShadow = true;
+      woodGrp.add(armMesh);
+
+      const sRail = makeStrutBetweenPoints(
+        new THREE.Vector3(side * halfSpanX * S, (g.railBotY + g.railH * 0.5) * S, frontZ * S),
+        new THREE.Vector3(side * halfSpanX * S, (g.railBotY + g.railH * 0.5) * S, (rearBotZ + 20) * S),
+        24 * S, 24 * S, 8
+      );
+      sRail.material = woodMat;
+      woodGrp.add(sRail);
+    });
+
+    [frontZ, rearTopZ + 12].forEach(rz => {
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(g.innerW * S, g.railH * S, 28 * S), woodMat);
+      apron.position.set(0, (g.railBotY + g.railH * 0.5) * S, rz * S);
+      apron.castShadow = apron.receiveShadow = true;
+      woodGrp.add(apron);
+    });
+  }
+
+  woodGrp.visible = layers.wood !== false;
+  uphlGrp.visible = layers.uphl !== false;
+  hdwrGrp.visible = layers.hdwr !== false;
+
+  root.add(woodGrp, uphlGrp, hdwrGrp);
+
+  if (showBBox && layers.dims !== false) {
+    const boxGeom = new THREE.BoxGeometry(g.W * S, g.H * S, g.D * S);
+    const edges = new THREE.EdgesGeometry(boxGeom);
+    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: theme.threeCageColor, transparent: true, opacity: 0.45 }));
+    line.position.set(0, g.H * 0.5 * S, 0);
+    root.add(line);
+  }
+
+  return root;
+}
+
+/* ============================================================================
+ * 5. 2D ORTHOGRAPHIC ARCHITECTURAL CAD DRAFTING ENGINE (THEME-ADAPTIVE)
+ * ============================================================================ */
+function drawSlashDimension(ctx, x1, y1, x2, y2, text, offsetPx, dimKey, isVertical = false, hitBoxes = null) {
+  const theme = getBgTheme();
+  ctx.save();
+  ctx.strokeStyle = theme.dimLine;
+  ctx.fillStyle = theme.dimText;
+  ctx.lineWidth = 1.1;
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+
+  let dx1 = x1, dy1 = y1, dx2 = x2, dy2 = y2;
+  if (!isVertical) {
+    dy1 += offsetPx;
+    dy2 += offsetPx;
+    ctx.strokeStyle = theme.dimExt;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(dx1, dy1 + (offsetPx > 0 ? 5 : -5));
+    ctx.moveTo(x2, y2); ctx.lineTo(dx2, dy2 + (offsetPx > 0 ? 5 : -5));
+    ctx.stroke();
+  } else {
+    dx1 += offsetPx;
+    dx2 += offsetPx;
+    ctx.strokeStyle = theme.dimExt;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(dx1 + (offsetPx > 0 ? 5 : -5), dy1);
+    ctx.moveTo(x2, y2); ctx.lineTo(dx2 + (offsetPx > 0 ? 5 : -5), dy2);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = theme.dimLine;
+  ctx.beginPath();
+  ctx.moveTo(dx1, dy1);
+  ctx.lineTo(dx2, dy2);
+  ctx.stroke();
+
+  const tick = 4.5;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(dx1 - tick, dy1 + tick); ctx.lineTo(dx1 + tick, dy1 - tick);
+  ctx.moveTo(dx2 - tick, dy2 + tick); ctx.lineTo(dx2 + tick, dy2 - tick);
+  ctx.stroke();
+
+  const mx = (dx1 + dx2) * 0.5;
+  const my = (dy1 + dy2) * 0.5;
+  const tw = ctx.measureText(text).width + 8;
+  const th = 16;
+
+  ctx.fillStyle = theme.dimPillBg;
+  ctx.fillRect(mx - tw * 0.5, my - th * 0.5, tw, th);
+
+  ctx.fillStyle = theme.dimText;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, mx, my);
+
+  if (hitBoxes && dimKey) {
+    hitBoxes.push({
+      key: dimKey,
+      x: mx - tw * 0.5 - 4,
+      y: my - th * 0.5 - 4,
+      w: tw + 8,
+      h: th + 8,
+      screenX: mx,
+      screenY: my
+    });
+  }
+
+  ctx.restore();
+}
+
+function render2DOrthographicSheet(canvas, item, p, options = {}) {
+  const compact = !!options.compact;
+  const layers = options.layers || state.layers;
+  const g = computeGeometry(item, p);
+  const theme = getBgTheme();
+
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const W = Math.max(300, rect.width);
+  const H = Math.max(240, rect.height);
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const hitBoxes = options.collectHitBoxes ? [] : null;
+
+  const pad = compact ? 22 : 36;
+  const frontZone = { x: pad, y: pad, w: W * 0.52 - pad, h: H * 0.54 - pad };
+  const sideZone  = { x: W * 0.56, y: pad, w: W * 0.44 - pad, h: H * 0.54 - pad };
+  const planZone  = { x: pad, y: H * 0.58, w: W * 0.52 - pad, h: H * 0.42 - pad };
+
+  const scaleFront = Math.min((frontZone.w - 54) / g.W, (frontZone.h - 46) / g.H);
+  const scaleSide  = Math.min((sideZone.w - 54) / g.D,  (sideZone.h - 46) / g.H);
+  const scalePlan  = Math.min((planZone.w - 54) / g.W,  (planZone.h - 42) / g.D);
+  const sc = Math.max(0.06, Math.min(scaleFront, scaleSide, scalePlan));
+
+  const woodFill = g.wood.hex;
+  const fabFill  = g.fabric.hex;
+  const ink      = theme.cadInk;
+
+  function rRect(x, y, w, h, r, fill, stroke = ink, lw = 1.2) {
+    ctx.save();
+    ctx.beginPath();
+    const rad = Math.min(r, Math.abs(w) * 0.48, Math.abs(h) * 0.48);
+    ctx.roundRect(x, y, w, h, rad);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  ctx.fillStyle = theme.cadHeaderInk;
+  ctx.font = '700 10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('01 / FRONT ELEVATION', frontZone.x, frontZone.y - 8);
+  ctx.fillText('02 / SIDE ELEVATION', sideZone.x, sideZone.y - 8);
+  ctx.fillText('03 / PLAN VIEW', planZone.x, planZone.y - 8);
+
+  const fCx = frontZone.x + frontZone.w * 0.5;
+  const fBaseY = frontZone.y + frontZone.h - 14;
+
+  const sCx = sideZone.x + sideZone.w * 0.5;
+  const sBaseY = sideZone.y + sideZone.h - 14;
+
+  const pCx = planZone.x + planZone.w * 0.5;
+  const pCy = planZone.y + planZone.h * 0.52;
+
+  ctx.strokeStyle = theme.cadGroundInk;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(fCx - g.W * sc * 0.62, fBaseY); ctx.lineTo(fCx + g.W * sc * 0.62, fBaseY);
+  ctx.moveTo(sCx - g.D * sc * 0.62, sBaseY); ctx.lineTo(sCx + g.D * sc * 0.62, sBaseY);
+  ctx.stroke();
+
+  if (item.code === 'BY-D1126' || item.code === 'BY-D1108') {
+    const is1126 = item.code === 'BY-D1126';
+    if (layers.wood) {
+      [-1, 1].forEach(side => {
+        const lx = fCx + side * g.frontLegX * sc;
+        rRect(lx - g.legTopR * sc, fBaseY - g.seatBotY * sc, g.legTopR * 2 * sc, g.seatBotY * sc, 2, woodFill);
+        const rTopY = g.rearPostTopY;
+        const rx = fCx + side * g.rearPostTopX * sc;
+        rRect(rx - g.legTopR * 0.85 * sc, fBaseY - rTopY * sc, g.legTopR * 1.7 * sc, rTopY * sc, 4, woodFill);
+      });
+      rRect(fCx - g.frontLegX * sc, fBaseY - g.seatBotY * sc, g.frontLegX * 2 * sc, g.apronH * 0.7 * sc, 1, woodFill);
+    }
+    if (layers.uphl) {
+      rRect(fCx - g.seatW * 0.5 * sc, fBaseY - g.seatTopY * sc, g.seatW * sc, g.seatThick * sc, 10 * sc, fabFill);
+      rRect(fCx - g.backW * 0.5 * sc, fBaseY - (g.backCenterY + g.backH * 0.5) * sc, g.backW * sc, g.backH * sc, g.backH * 0.45 * sc, fabFill);
+    }
+
+    if (layers.wood) {
+      rRect(sCx + (g.frontLegZ - g.legTopR) * sc, sBaseY - g.seatBotY * sc, g.legTopR * 2 * sc, g.seatBotY * sc, 2, woodFill);
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.fillStyle = woodFill;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      const topY = g.rearPostTopY;
+      ctx.moveTo(sCx + (g.rearLegBotZ - 12) * sc, sBaseY);
+      ctx.lineTo(sCx + (g.rearLegBotZ + 12) * sc, sBaseY);
+      ctx.lineTo(sCx + (g.rearPostTopZ + 15) * sc, sBaseY - topY * sc);
+      ctx.lineTo(sCx + (g.rearPostTopZ - 15) * sc, sBaseY - topY * sc);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (layers.uphl) {
+      rRect(sCx + (g.seatZCenter - g.seatD * 0.5) * sc, sBaseY - g.seatTopY * sc, g.seatD * sc, g.seatThick * sc, 10 * sc, fabFill);
+      rRect(sCx + (g.backCenterZ - g.backThick * 0.5) * sc, sBaseY - (g.backCenterY + g.backH * 0.5) * sc, g.backThick * sc, g.backH * sc, 14 * sc, fabFill);
+    }
+    if (layers.hdwr && is1126) {
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(sCx + (g.backCenterZ - 14) * sc, sBaseY - g.backCenterY * sc, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (layers.uphl) {
+      rRect(pCx - g.seatW * 0.5 * sc, pCy + (g.seatZCenter - g.seatD * 0.5) * sc, g.seatW * sc, g.seatD * sc, 14 * sc, fabFill);
+      rRect(pCx - g.backW * 0.5 * sc, pCy + (g.backCenterZ - g.backThick * 0.5) * sc, g.backW * sc, g.backThick * sc, 14 * sc, fabFill);
+    }
+    if (layers.wood && is1126) {
+      [-1, 1].forEach(side => {
+        ctx.fillStyle = woodFill;
+        ctx.strokeStyle = ink;
+        ctx.beginPath();
+        ctx.arc(pCx + side * g.rearPostTopX * sc, pCy + g.rearPostTopZ * sc, g.legTopR * 0.85 * sc, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      });
+    }
+  }
+
+  else if (item.code === 'BY-D1044') {
+    if (layers.wood) {
+      [-1, 1].forEach(side => {
+        ctx.save();
+        ctx.fillStyle = woodFill; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(fCx + side * (g.frontLegBotX - 11) * sc, fBaseY);
+        ctx.lineTo(fCx + side * (g.frontLegBotX + 11) * sc, fBaseY);
+        ctx.lineTo(fCx + side * (g.frontLegTopX + 16) * sc, fBaseY - g.seatBotY * sc);
+        ctx.lineTo(fCx + side * (g.frontLegTopX - 16) * sc, fBaseY - g.seatBotY * sc);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+    }
+    if (layers.uphl) {
+      rRect(fCx - g.W * 0.5 * sc, fBaseY - g.H * sc, g.W * sc, g.tubBackH * sc, 24 * sc, fabFill);
+      rRect(fCx - g.seatW * 0.5 * sc, fBaseY - g.seatTopY * sc, g.seatW * sc, g.seatThick * sc, 12 * sc, fabFill);
+    }
+
+    if (layers.wood) {
+      [-1, 1].forEach(dir => {
+        const bx = dir > 0 ? g.frontLegBotZ : g.rearLegBotZ;
+        const tx = dir > 0 ? g.frontLegTopZ : g.rearLegTopZ;
+        ctx.save();
+        ctx.fillStyle = woodFill; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sCx + (bx - 11) * sc, sBaseY);
+        ctx.lineTo(sCx + (bx + 11) * sc, sBaseY);
+        ctx.lineTo(sCx + (tx + 15) * sc, sBaseY - g.seatBotY * sc);
+        ctx.lineTo(sCx + (tx - 15) * sc, sBaseY - g.seatBotY * sc);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+    }
+    if (layers.uphl) {
+      rRect(sCx - g.D * 0.48 * sc, sBaseY - g.H * sc, g.D * 0.96 * sc, g.tubBackH * sc, 22 * sc, fabFill);
+      rRect(sCx + (g.seatZCenter - g.seatD * 0.5) * sc, sBaseY - g.seatTopY * sc, g.seatD * sc, g.seatThick * sc, 12 * sc, fabFill);
+    }
+
+    if (layers.uphl) {
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.fillStyle = fabFill;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(pCx, pCy + 45 * sc, g.tubOuterR * sc, Math.PI * 1.12, Math.PI * 1.88, false);
+      ctx.arc(pCx, pCy + 45 * sc, g.tubInnerR * sc, Math.PI * 1.88, Math.PI * 1.12, true);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      rRect(pCx - g.seatW * 0.5 * sc, pCy + (g.seatZCenter - g.seatD * 0.5) * sc, g.seatW * sc, g.seatD * sc, 14 * sc, fabFill);
+    }
+  }
+
+  else if (item.code === 'BY-Z93B' || item.code === 'BY-Z93') {
+    if (layers.wood) {
+      rRect(fCx - g.legX * sc, fBaseY - g.topBotY * sc, g.legX * 2 * sc, g.apronH * sc, 1, woodFill);
+      rRect(fCx - g.W * 0.5 * sc, fBaseY - g.topY * sc, g.W * sc, g.topThick * sc, 3 * sc, woodFill);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (g.ext === 0) {
+        ctx.moveTo(fCx, fBaseY - g.topY * sc);
+        ctx.lineTo(fCx, fBaseY - g.topBotY * sc);
+      } else {
+        [-g.leafW * 0.5, g.leafW * 0.5].forEach(sx => {
+          ctx.moveTo(fCx + sx * sc, fBaseY - g.topY * sc);
+          ctx.lineTo(fCx + sx * sc, fBaseY - g.topBotY * sc);
+        });
+      }
+      ctx.stroke();
+      [-1, 1].forEach(side => {
+        rRect(fCx + side * g.legX * sc - g.legR * sc, fBaseY - g.topY * sc, g.legR * 2 * sc, g.topY * sc, 3, woodFill);
+      });
+    }
+
+    if (layers.wood) {
+      rRect(sCx - g.legZ * sc, sBaseY - g.topBotY * sc, g.legZ * 2 * sc, g.apronH * sc, 1, woodFill);
+      rRect(sCx - g.D * 0.5 * sc, sBaseY - g.topY * sc, g.D * sc, g.topThick * sc, 3 * sc, woodFill);
+      [-1, 1].forEach(side => {
+        rRect(sCx + side * g.legZ * sc - g.legR * sc, sBaseY - g.topY * sc, g.legR * 2 * sc, g.topY * sc, 3, woodFill);
+      });
+    }
+
+    if (layers.wood) {
+      rRect(pCx - g.W * 0.5 * sc, pCy - g.D * 0.5 * sc, g.W * sc, g.D * sc, g.cornerR * sc, woodFill);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (g.ext === 0) {
+        ctx.moveTo(pCx, pCy - g.D * 0.5 * sc);
+        ctx.lineTo(pCx, pCy + g.D * 0.5 * sc);
+      } else {
+        [-g.leafW * 0.5, g.leafW * 0.5].forEach(sx => {
+          ctx.moveTo(pCx + sx * sc, pCy - g.D * 0.5 * sc);
+          ctx.lineTo(pCx + sx * sc, pCy + g.D * 0.5 * sc);
+        });
+      }
+      ctx.stroke();
+
+      [-1, 1].forEach(sx => {
+        [-1, 1].forEach(sz => {
+          ctx.fillStyle = woodFill;
+          ctx.beginPath();
+          ctx.arc(pCx + sx * g.legX * sc, pCy + sz * g.legZ * sc, g.legR * sc, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        });
+      });
+    }
+  }
+
+  else if (item.code === 'BY-Z68') {
+    if (layers.wood) {
+      [fCx, sCx].forEach((cx, idx) => {
+        const by = idx === 0 ? fBaseY : sBaseY;
+        g.legAngles.forEach(ang => {
+          const bx = idx === 0 ? Math.cos(ang) * g.legBotRadial : Math.sin(ang) * g.legBotRadial;
+          const tx = idx === 0 ? Math.cos(ang) * g.legTopRadial : Math.sin(ang) * g.legTopRadial;
+          ctx.save();
+          ctx.fillStyle = woodFill; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + (bx - 10) * sc, by);
+          ctx.lineTo(cx + (bx + 10) * sc, by);
+          ctx.lineTo(cx + (tx + 15) * sc, by - g.topBotY * sc);
+          ctx.lineTo(cx + (tx - 15) * sc, by - g.topBotY * sc);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        });
+        rRect(cx - g.radius * sc, by - g.topY * sc, g.W * sc, g.topThick * sc, 8 * sc, woodFill);
+      });
+    }
+    if (layers.wood) {
+      ctx.save();
+      ctx.fillStyle = woodFill; ctx.strokeStyle = ink; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(pCx, pCy, g.radius * sc, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.setLineDash([4, 3]);
+      g.legAngles.forEach(ang => {
+        ctx.beginPath();
+        ctx.moveTo(pCx + Math.cos(ang) * g.legTopRadial * sc, pCy + Math.sin(ang) * g.legTopRadial * sc);
+        ctx.lineTo(pCx + Math.cos(ang) * g.legBotRadial * sc, pCy + Math.sin(ang) * g.legBotRadial * sc);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+  }
+
+  else if (item.code === 'BY-S08' || item.code === 'BY-S02') {
+    const isS02 = item.code === 'BY-S02';
+    const halfSpanX = (g.W - g.legThickW) * 0.5;
+
+    if (layers.uphl) {
+      if (!isS02) {
+        rRect(fCx - g.innerW * 0.5 * sc, fBaseY - g.backTopY * sc, g.innerW * sc, (g.backTopY - g.seatTopY) * sc, 12 * sc, fabFill);
+        rRect(fCx - g.innerW * 0.5 * sc, fBaseY - g.seatTopY * sc, g.innerW * sc, g.seatThick * sc, 10 * sc, fabFill);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const cx = fCx + (i - 1) * g.cushionW * sc;
+          rRect(cx - (g.cushionW - 6) * 0.5 * sc, fBaseY - g.backTopY * sc, (g.cushionW - 6) * sc, (g.backTopY - g.seatTopY) * sc, 10 * sc, fabFill);
+          rRect(cx - (g.cushionW - 6) * 0.5 * sc, fBaseY - g.seatTopY * sc, (g.cushionW - 6) * sc, g.seatThick * sc, 8 * sc, fabFill);
+          rRect(cx - g.pillowW * 0.5 * sc, fBaseY - (g.seatTopY + g.pillowH) * sc, g.pillowW * sc, g.pillowH * sc, 12 * sc, fabFill);
+        }
+      }
+    }
+    if (layers.wood) {
+      rRect(fCx - g.innerW * 0.5 * sc, fBaseY - (g.railBotY + g.railH) * sc, g.innerW * sc, g.railH * sc, 1, woodFill);
+      [-1, 1].forEach(side => {
+        const px = fCx + side * halfSpanX * sc;
+        rRect(px - g.legThickW * 0.5 * sc, fBaseY - g.armH * sc, g.legThickW * sc, g.armH * sc, 1, woodFill);
+        rRect(px - g.armW * 0.5 * sc, fBaseY - (g.armH + g.armThick) * sc, g.armW * sc, g.armThick * sc, 3, woodFill);
+      });
+    }
+
+    if (layers.uphl) {
+      rRect(sCx - g.D * 0.44 * sc, sBaseY - g.backTopY * sc, g.backThick * sc, (g.backTopY - g.seatBotY) * sc, 12 * sc, fabFill);
+      rRect(sCx - g.D * 0.34 * sc, sBaseY - g.seatTopY * sc, g.D * 0.78 * sc, g.seatThick * sc, 10 * sc, fabFill);
+    }
+    if (layers.wood) {
+      rRect(sCx + g.D * 0.36 * sc, sBaseY - g.armH * sc, g.legThickD * sc, g.armH * sc, 1, woodFill);
+      rRect(sCx - g.D * 0.46 * sc, sBaseY - g.armH * sc, g.legThickD * sc, g.armH * sc, 1, woodFill);
+      rRect(sCx - g.D * 0.44 * sc, sBaseY - (g.railBotY + g.railH) * sc, g.D * 0.84 * sc, g.railH * 0.75 * sc, 1, woodFill);
+      rRect(sCx - g.armLen * 0.48 * sc, sBaseY - (g.armH + g.armThick) * sc, g.armLen * sc, g.armThick * sc, 3, woodFill);
+    }
+
+    if (layers.uphl) {
+      rRect(pCx - g.innerW * 0.5 * sc, pCy - g.D * 0.44 * sc, g.innerW * sc, g.D * 0.88 * sc, 8 * sc, fabFill);
+      if (isS02) {
+        [-0.5, 0.5].forEach(div => {
+          ctx.strokeStyle = ink;
+          ctx.beginPath();
+          ctx.moveTo(pCx + div * g.cushionW * sc, pCy - g.D * 0.44 * sc);
+          ctx.lineTo(pCx + div * g.cushionW * sc, pCy + g.D * 0.44 * sc);
+          ctx.stroke();
+        });
+      }
+    }
+    if (layers.wood) {
+      [-1, 1].forEach(side => {
+        const px = pCx + side * halfSpanX * sc;
+        rRect(px - g.armW * 0.5 * sc, pCy - g.armLen * 0.46 * sc, g.armW * sc, g.armLen * sc, 3, woodFill);
+      });
+    }
+  }
+
+  if (layers.dims) {
+    drawSlashDimension(
+      ctx,
+      fCx - g.W * 0.5 * sc, fBaseY,
+      fCx + g.W * 0.5 * sc, fBaseY,
+      item.isRound ? `Ø${Math.round(g.W)}` : `${Math.round(g.W)}`,
+      compact ? 14 : 18,
+      'W',
+      false,
+      hitBoxes
+    );
+
+    drawSlashDimension(
+      ctx,
+      fCx - g.W * 0.5 * sc, fBaseY,
+      fCx - g.W * 0.5 * sc, fBaseY - g.H * sc,
+      `${Math.round(g.H)}`,
+      compact ? -18 : -24,
+      'H',
+      true,
+      hitBoxes
+    );
+
+    if (!compact) {
+      drawSlashDimension(
+        ctx,
+        fCx + g.W * 0.5 * sc, fBaseY,
+        fCx + g.W * 0.5 * sc, fBaseY - g.SH * sc,
+        `SH ${Math.round(g.SH)}`,
+        24,
+        'SH',
+        true,
+        hitBoxes
+      );
+    }
+
+    drawSlashDimension(
+      ctx,
+      sCx - g.D * 0.5 * sc, sBaseY,
+      sCx + g.D * 0.5 * sc, sBaseY,
+      `${Math.round(g.D)}`,
+      compact ? 14 : 18,
+      'D',
+      false,
+      hitBoxes
+    );
+  }
+
+  if (options.collectHitBoxes) {
+    state.dimHitBoxes = hitBoxes || [];
+  }
+}
+
+/* ============================================================================
+ * 6. THREE.JS SINGLE-ITEM STUDIO VIEWPORT
+ * ============================================================================ */
+let studioScene, studioCamera, studioRenderer, studioControls, studioCurrentMesh, studioFloorMat;
+
+function initStudio3D() {
+  const container = document.getElementById('threeContainer');
+  studioScene = new THREE.Scene();
+
+  studioCamera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.05, 50);
+  studioCamera.position.set(1.35, 1.05, 1.85);
+
+  studioRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  studioRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  studioRenderer.setSize(container.clientWidth, container.clientHeight);
+  studioRenderer.shadowMap.enabled = true;
+  studioRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  studioRenderer.outputEncoding = THREE.sRGBEncoding;
+  studioRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  studioRenderer.toneMappingExposure = 1.08;
+  container.appendChild(studioRenderer.domElement);
+
+  studioControls = new THREE.OrbitControls(studioCamera, studioRenderer.domElement);
+  studioControls.enableDamping = true;
+  studioControls.dampingFactor = 0.06;
+  studioControls.minDistance = 0.5;
+  studioControls.maxDistance = 8.0;
+  studioControls.target.set(0, 0.38, 0);
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xe4e4e7, 0.88);
+  studioScene.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 0.82);
+  keyLight.position.set(2.4, 3.8, 2.6);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.near = 0.5;
+  keyLight.shadow.camera.far = 12;
+  const d = 2.2;
+  keyLight.shadow.camera.left = -d;
+  keyLight.shadow.camera.right = d;
+  keyLight.shadow.camera.top = d;
+  keyLight.shadow.camera.bottom = -d;
+  keyLight.shadow.bias = -0.0005;
+  studioScene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0xf8fafc, 0.38);
+  fillLight.position.set(-2.5, 2.0, -1.8);
+  studioScene.add(fillLight);
+
+  studioFloorMat = new THREE.ShadowMaterial({ opacity: getBgTheme().shadowOpacity });
+  const shadowFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 12),
+    studioFloorMat
+  );
+  shadowFloor.rotation.x = -Math.PI * 0.5;
+  shadowFloor.receiveShadow = true;
+  studioScene.add(shadowFloor);
+
+  rebuildStudioMesh();
+}
+
+function rebuildStudioMesh() {
+  if (!studioScene) return;
+  if (studioCurrentMesh) {
+    studioScene.remove(studioCurrentMesh);
+  }
+  const item = getCurrentItem();
+  const p = getCurrentParams();
+  studioCurrentMesh = buildFurniture3DGroup(item, p, {
+    layers: state.layers,
+    wireframe: state.show3DWireframe,
+    showBBox: state.show3DBBox
+  });
+  studioScene.add(studioCurrentMesh);
+}
+
+function set3DCameraPreset(preset) {
+  if (!studioCamera || !studioControls) return;
+  const g = computeGeometry(getCurrentItem(), getCurrentParams());
+  const maxSpan = Math.max(g.W, g.H, g.D) * 0.001;
+  const dist = Math.max(1.35, maxSpan * 1.95);
+  const targetY = (g.H * 0.001) * 0.45;
+  studioControls.target.set(0, targetY, 0);
+
+  if (preset === 'catalog') {
+    studioCamera.position.set(-dist * 0.68, targetY + dist * 0.56, dist * 0.88);
+  } else if (preset === 'front') {
+    studioCamera.position.set(0, targetY + dist * 0.25, dist * 1.15);
+  } else if (preset === 'rear') {
+    studioCamera.position.set(dist * 0.72, targetY + dist * 0.58, -dist * 0.86);
+  } else if (preset === 'top') {
+    studioCamera.position.set(0, dist * 1.45, 0.01);
+  }
+  studioControls.update();
+}
+
+/* ============================================================================
+ * 7. ALL FURNITURE 2D DRAWING SUMMARY MODAL (ALL 8 MODELS AT ONCE)
+ * ============================================================================ */
+function openAll2DSummary() {
+  const modal = document.getElementById('modalAll2D');
+  const grid = document.getElementById('all2DGrid');
+  const scrollWrap = document.getElementById('all2DScrollWrap');
+  const theme = getBgTheme();
+
+  if (scrollWrap) scrollWrap.style.backgroundColor = theme.modalGridBg;
+  renderBgThemeSwatches('modal2DBgSwatches');
+
+  grid.innerHTML = '';
+
+  CATALOG_ITEMS.forEach(item => {
+    const p = state.paramsByCode[item.code];
+    const dimLabel = formatCatalogDimString(item, p);
+    const wood = WOOD_FINISHES[p.wood];
+    const fab = FABRIC_FINISHES[p.fabric];
+
+    const card = document.createElement('div');
+    card.className = 'bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col hover:border-blue-500 transition';
+    card.innerHTML = `
+      <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <span class="catalog-code text-sm text-zinc-900">${item.code}</span>
+          <span class="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-700">${item.category}</span>
+        </div>
+        <span class="catalog-dim text-xs text-zinc-800">${dimLabel}</span>
+      </div>
+      <div class="relative h-56 cad-sheet-bg">
+        <canvas class="summary-2d-canvas w-full h-full block" data-code="${item.code}"></canvas>
+      </div>
+      <div class="px-3.5 py-2.5 border-t border-slate-200 bg-white space-y-1.5">
+        <div class="text-xs font-semibold text-zinc-800">${item.name}</div>
+        <div class="text-[11px] font-mono-cad text-slate-500">
+          Wood: ${wood.name}${item.hasUpholstery ? ` · Fabric: ${fab.name}` : ''}
+        </div>
+        <div class="pt-1 flex items-center gap-2">
+          <button onclick="selectItemFromSummary('${item.code}')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-zinc-900 hover:bg-zinc-800 text-white cursor-pointer">
+            Open in CAD Editor
+          </button>
+          <button onclick="exportSingleDXFByCode('${item.code}')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-zinc-800 border border-slate-300 cursor-pointer">
+            .DXF
+          </button>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  modal.classList.remove('hidden');
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.summary-2d-canvas').forEach(cv => {
+      const code = cv.getAttribute('data-code');
+      const item = CATALOG_ITEMS.find(i => i.code === code);
+      render2DOrthographicSheet(cv, item, state.paramsByCode[code], { compact: true, collectHitBoxes: false });
+    });
+  });
+}
+
+function closeAll2DSummary() {
+  document.getElementById('modalAll2D').classList.add('hidden');
+}
+
+function selectItemFromSummary(code) {
+  closeAll2DSummary();
+  closeAll3DSummary();
+  selectFurnitureItem(code);
+}
+
+/* ============================================================================
+ * 8. ALL FURNITURE 3D VISUAL SUMMARY (INTERACTIVE 8-MODEL SHOWROOM GALLERY)
+ * ============================================================================ */
+let showScene, showCamera, showRenderer, showControls, showAnimId, showFloorMat;
+let showroomEntries = [];
+
+const SHOWROOM_LAYOUT = [
+  { code: 'BY-D1126', x: -2.55, z:  1.15, rotY:  0.32 },
+  { code: 'BY-D1108', x: -1.65, z:  1.15, rotY:  0.22 },
+  { code: 'BY-Z93B',  x:  0.05, z:  1.10, rotY:  0.00 },
+  { code: 'BY-Z93',   x:  2.15, z:  1.10, rotY:  0.00 },
+  { code: 'BY-D1044', x: -2.45, z: -1.10, rotY:  0.35 },
+  { code: 'BY-Z68',   x: -1.30, z: -1.05, rotY:  0.00 },
+  { code: 'BY-S08',   x:  0.15, z: -1.15, rotY:  0.12 },
+  { code: 'BY-S02',   x:  2.10, z: -1.15, rotY: -0.12 }
+];
+
+function openAll3DSummary() {
+  const modal = document.getElementById('modalAll3D');
+  modal.classList.remove('hidden');
+
+  renderBgThemeSwatches('modal3DBgSwatches');
+
+  const container = document.getElementById('showroom3DContainer');
+  const focusBar = document.getElementById('showroomFocusBar');
+
+  focusBar.innerHTML = CATALOG_ITEMS.map(item => `
+    <button onclick="focusShowroomItem('${item.code}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-zinc-900 hover:text-white text-zinc-800 transition shrink-0 cursor-pointer">
+      ${item.code}
+    </button>
+  `).join('');
+
+  if (!showRenderer) {
+    showScene = new THREE.Scene();
+    showCamera = new THREE.PerspectiveCamera(36, container.clientWidth / container.clientHeight, 0.1, 60);
+    showCamera.position.set(0, 2.55, 5.45);
+
+    showRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    showRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    showRenderer.setSize(container.clientWidth, container.clientHeight);
+    showRenderer.shadowMap.enabled = true;
+    showRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    showRenderer.outputEncoding = THREE.sRGBEncoding;
+    showRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    showRenderer.toneMappingExposure = 1.08;
+    container.appendChild(showRenderer.domElement);
+
+    showControls = new THREE.OrbitControls(showCamera, showRenderer.domElement);
+    showControls.enableDamping = true;
+    showControls.dampingFactor = 0.06;
+    showControls.target.set(0, 0.42, 0);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xe4e4e7, 0.90);
+    showScene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xffffff, 0.85);
+    key.position.set(3.5, 5.5, 4.0);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    const d = 4.6;
+    key.shadow.camera.left = -d; key.shadow.camera.right = d;
+    key.shadow.camera.top = d;  key.shadow.camera.bottom = -d;
+    key.shadow.bias = -0.0005;
+    showScene.add(key);
+
+    showFloorMat = new THREE.ShadowMaterial({ opacity: getBgTheme().shadowOpacity });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), showFloorMat);
+    floor.rotation.x = -Math.PI * 0.5;
+    floor.receiveShadow = true;
+    showScene.add(floor);
+  } else {
+    showRenderer.setSize(container.clientWidth, container.clientHeight);
+    showCamera.aspect = container.clientWidth / container.clientHeight;
+    showCamera.updateProjectionMatrix();
+    if (showFloorMat) {
+      showFloorMat.opacity = getBgTheme().shadowOpacity;
+      showFloorMat.needsUpdate = true;
+    }
+  }
+
+  rebuildShowroomModels();
+  startShowroomLoop();
+}
+
+function rebuildShowroomModels() {
+  if (!showScene) return;
+  const labelsLayer = document.getElementById('showroomLabelsLayer');
+  const theme = getBgTheme();
+  labelsLayer.innerHTML = '';
+
+  showroomEntries.forEach(entry => showScene.remove(entry.group));
+  showroomEntries = [];
+
+  SHOWROOM_LAYOUT.forEach(slot => {
+    const item = CATALOG_ITEMS.find(i => i.code === slot.code);
+    const p = { ...state.paramsByCode[slot.code] };
+    if (item.extendable) p.ext = state.showroomExtended ? 1 : 0;
+
+    const grp = buildFurniture3DGroup(item, p, { layers: { wood: true, uphl: true, hdwr: true, dims: false }, showBBox: false });
+    grp.position.set(slot.x, 0, slot.z);
+    grp.rotation.y = slot.rotY;
+    showScene.add(grp);
+
+    const tag = document.createElement('div');
+    tag.className = theme.isDark
+      ? 'pointer-events-auto cursor-pointer absolute -translate-x-1/2 text-center bg-slate-900/90 hover:bg-slate-800 text-white px-2.5 py-1 rounded-md border border-slate-700 shadow-sm transition'
+      : 'pointer-events-auto cursor-pointer absolute -translate-x-1/2 text-center bg-white/90 hover:bg-white text-zinc-900 px-2.5 py-1 rounded-md border border-slate-200/90 shadow-xs transition';
+    tag.innerHTML = `
+      <div class="catalog-code text-xs leading-tight">${item.code}</div>
+      <div class="catalog-dim text-[10px] ${theme.isDark ? 'text-sky-300' : 'text-slate-600'}">${formatCatalogDimString(item, p)}</div>
+    `;
+    tag.onclick = () => selectItemFromSummary(item.code);
+    labelsLayer.appendChild(tag);
+
+    showroomEntries.push({
+      code: item.code,
+      group: grp,
+      anchor: new THREE.Vector3(slot.x, 0, slot.z + 0.48),
+      labelEl: tag
+    });
+  });
+}
+
+function toggleShowroomExtension() {
+  state.showroomExtended = !state.showroomExtended;
+  document.getElementById('btnShowroomExt').textContent = state.showroomExtended
+    ? 'Tables: 2000mm Extended'
+    : 'Tables: 1600mm Closed';
+  rebuildShowroomModels();
+}
+
+function setShowroomCamera(preset) {
+  if (!showCamera || !showControls) return;
+  if (preset === 'lineup') {
+    showControls.target.set(0, 0.42, 0);
+    showCamera.position.set(0, 2.45, 5.45);
+  } else if (preset === 'dining') {
+    showControls.target.set(0.1, 0.42, 1.1);
+    showCamera.position.set(-0.4, 1.75, 3.85);
+  } else if (preset === 'living') {
+    showControls.target.set(0.1, 0.42, -1.1);
+    showCamera.position.set(0.1, 1.65, 1.65);
+  } else if (preset === 'iso') {
+    showControls.target.set(0, 0.35, 0);
+    showCamera.position.set(-3.4, 4.4, 4.4);
+  }
+  showControls.update();
+}
+
+function focusShowroomItem(code) {
+  const entry = showroomEntries.find(e => e.code === code);
+  if (!entry || !showCamera || !showControls) return;
+  const pos = entry.group.position;
+  showControls.target.set(pos.x, 0.42, pos.z);
+  showCamera.position.set(pos.x - 0.75, 1.15, pos.z + 1.85);
+  showControls.update();
+}
+
+function startShowroomLoop() {
+  if (showAnimId) cancelAnimationFrame(showAnimId);
+  const container = document.getElementById('showroom3DContainer');
+
+  function loop() {
+    if (document.getElementById('modalAll3D').classList.contains('hidden')) return;
+    showAnimId = requestAnimationFrame(loop);
+    showControls.update();
+    showRenderer.render(showScene, showCamera);
+
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    showroomEntries.forEach(entry => {
+      const v = entry.anchor.clone().project(showCamera);
+      if (v.z < 1) {
+        const sx = (v.x * 0.5 + 0.5) * w;
+        const sy = (-v.y * 0.5 + 0.5) * h;
+        entry.labelEl.style.display = 'block';
+        entry.labelEl.style.left = `${sx}px`;
+        entry.labelEl.style.top = `${sy}px`;
+      } else {
+        entry.labelEl.style.display = 'none';
+      }
+    });
+  }
+  loop();
+}
+
+function closeAll3DSummary() {
+  document.getElementById('modalAll3D').classList.add('hidden');
+  if (showAnimId) cancelAnimationFrame(showAnimId);
+}
+
+/* ============================================================================
+ * 9. 1:1 MILLIMETER AUTOCAD .DXF EXPORT ($INSUNITS = 4)
+ * ============================================================================ */
+function buildDXFEntitiesForItem(item, p, offsetX = 0, offsetY = 0) {
+  const g = computeGeometry(item, p);
+  const out = [];
+
+  function addRect(layer, x, y, w, h) {
+    const x1 = x + offsetX, y1 = y + offsetY;
+    const x2 = x1 + w, y2 = y1 + h;
+    const segs = [[x1,y1,x2,y1],[x2,y1,x2,y2],[x2,y2,x1,y2],[x1,y2,x1,y1]];
+    segs.forEach(([ax,ay,bx,by]) => {
+      out.push(`0\nLINE\n8\n${layer}\n10\n${ax.toFixed(2)}\n20\n${ay.toFixed(2)}\n30\n0.0\n11\n${bx.toFixed(2)}\n21\n${by.toFixed(2)}\n31\n0.0`);
+    });
+  }
+
+  function addCircle(layer, cx, cy, r) {
+    out.push(`0\nCIRCLE\n8\n${layer}\n10\n${(cx + offsetX).toFixed(2)}\n20\n${(cy + offsetY).toFixed(2)}\n30\n0.0\n40\n${r.toFixed(2)}`);
+  }
+
+  function addText(layer, x, y, h, txt) {
+    out.push(`0\nTEXT\n8\n${layer}\n10\n${(x + offsetX).toFixed(2)}\n20\n${(y + offsetY).toFixed(2)}\n30\n0.0\n40\n${h.toFixed(1)}\n1\n${txt}`);
+  }
+
+  addRect('A-ANNO-DIMS', -g.W * 0.5, 0, g.W, g.H);
+  if (g.hasUpholstery) {
+    addRect('A-FURN-UPHL', -g.W * 0.45, g.SH - 75, g.W * 0.90, 75);
+    addRect('A-FURN-UPHL', -g.W * 0.46, g.SH, g.W * 0.92, g.H - g.SH);
+  } else {
+    addRect('A-FURN-WOOD', -g.W * 0.5, g.H - 28, g.W, 28);
+  }
+  addRect('A-FURN-WOOD', -g.W * 0.42, 0, 32, g.SH - 60);
+  addRect('A-FURN-WOOD', g.W * 0.42 - 32, 0, 32, g.SH - 60);
+
+  const planY = -g.D - 350;
+  if (g.isRound) {
+    addCircle('A-FURN-WOOD', 0, planY + g.D * 0.5, g.W * 0.5);
+  } else {
+    addRect(g.hasUpholstery ? 'A-FURN-UPHL' : 'A-FURN-WOOD', -g.W * 0.5, planY, g.W, g.D);
+  }
+
+  addText('A-ANNO-TEXT', -g.W * 0.5, planY - 95, 42, `${item.code} | ${formatCatalogDimString(item, p)} (1:1 MM)`);
+  addText('A-ANNO-TEXT', -g.W * 0.5, planY - 145, 28, `${item.name} - ${g.wood.name}`);
+
+  return out.join('\n');
+}
+
+function downloadDXFString(filename, entitiesStr) {
+  const dxf = [
+    '0', 'SECTION',
+    '2', 'HEADER',
+    '9', '$INSUNITS',
+    '70', '4',
+    '0', 'ENDSEC',
+    '0', 'SECTION',
+    '2', 'ENTITIES',
+    entitiesStr,
+    '0', 'ENDSEC',
+    '0', 'EOF'
+  ].join('\n');
+
+  const blob = new Blob([dxf], { type: 'application/dxf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${filename} (1:1 mm AutoCAD DXF)`);
+}
+
+function exportCurrentDXF() {
+  const item = getCurrentItem();
+  const p = getCurrentParams();
+  downloadDXFString(`${item.code}_1to1_mm.dxf`, buildDXFEntitiesForItem(item, p, 0, 0));
+}
+
+function exportSingleDXFByCode(code) {
+  const item = CATALOG_ITEMS.find(i => i.code === code);
+  const p = state.paramsByCode[code];
+  downloadDXFString(`${item.code}_1to1_mm.dxf`, buildDXFEntitiesForItem(item, p, 0, 0));
+}
+
+function exportFullPackDXF() {
+  let cursorX = 0;
+  const blocks = [];
+  CATALOG_ITEMS.forEach(item => {
+    const p = state.paramsByCode[item.code];
+    const g = computeGeometry(item, p);
+    blocks.push(buildDXFEntitiesForItem(item, p, cursorX + g.W * 0.5, 0));
+    cursorX += g.W + 650;
+  });
+  downloadDXFString('BY_FURNITURE_PACK_8_ITEMS_1to1_mm.dxf', blocks.join('\n'));
+}
+
+/* ============================================================================
+ * 10. UI CONTROLS, INLINE DIMENSION EDITOR & SYNCHRONIZATION
+ * ============================================================================ */
+function buildCatalogSidebar() {
+  const grid = document.getElementById('catalogGrid');
+  grid.innerHTML = CATALOG_ITEMS.map(item => {
+    const active = item.code === state.selectedCode;
+    const p = state.paramsByCode[item.code];
+    const wood = WOOD_FINISHES[p.wood];
+    const fab = FABRIC_FINISHES[p.fabric];
+    return `
+      <button onclick="selectFurnitureItem('${item.code}')"
+        class="text-left p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+          active
+            ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
+            : 'bg-white hover:bg-slate-50 text-zinc-900 border-slate-200'
+        }">
+        <div class="flex items-center justify-between w-full mb-1">
+          <span class="font-extrabold text-xs tracking-tight">${item.code}</span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full border border-white/40" style="background:${wood.hex}"></span>
+            ${item.hasUpholstery ? `<span class="w-2.5 h-2.5 rounded-full border border-white/40" style="background:${fab.hex}"></span>` : ''}
+          </span>
+        </div>
+        <div class="text-[10px] leading-snug line-clamp-1 ${active ? 'text-zinc-300' : 'text-slate-500'}">${item.name}</div>
+        <div class="font-mono-cad text-[10px] font-semibold mt-1 ${active ? 'text-amber-300' : 'text-zinc-700'}">${item.catalogDimLabel}</div>
+      </button>
+    `;
+  }).join('');
+
+  const woodWrap = document.getElementById('woodSwatches');
+  woodWrap.innerHTML = Object.values(WOOD_FINISHES).map(w => {
+    const p = getCurrentParams();
+    const isSel = p.wood === w.id;
+    return `
+      <button onclick="setFinish('wood', '${w.id}')" title="${w.name}"
+        class="w-7 h-7 rounded-full border-2 transition cursor-pointer ${isSel ? 'border-blue-600 scale-110 shadow-xs' : 'border-white ring-1 ring-slate-300'}"
+        style="background:${w.hex}"></button>
+    `;
+  }).join('');
+
+  const fabWrap = document.getElementById('fabricSwatches');
+  fabWrap.innerHTML = Object.values(FABRIC_FINISHES).map(f => {
+    const p = getCurrentParams();
+    const isSel = p.fabric === f.id;
+    return `
+      <button onclick="setFinish('fabric', '${f.id}')" title="${f.name}"
+        class="w-7 h-7 rounded-full border-2 transition cursor-pointer ${isSel ? 'border-blue-600 scale-110 shadow-xs' : 'border-white ring-1 ring-slate-300'}"
+        style="background:${f.hex}"></button>
+    `;
+  }).join('');
+}
+
+function selectFurnitureItem(code) {
+  state.selectedCode = code;
+  closeInlineDim();
+  syncAllViews();
+  set3DCameraPreset('catalog');
+}
+
+function syncAllViews() {
+  const item = getCurrentItem();
+  const p = getCurrentParams();
+  const g = computeGeometry(item, p);
+
+  buildCatalogSidebar();
+
+  document.getElementById('itemCategoryBadge').textContent = item.category;
+
+  const inpW = document.getElementById('inpWidth');
+  const inpD = document.getElementById('inpDepth');
+  const inpH = document.getElementById('inpHeight');
+  const inpSH = document.getElementById('inpSeatH');
+
+  document.getElementById('lblWidth').textContent = item.isRound ? 'Diameter (Ø)' : 'Base Width (W)';
+  inpW.min = item.extendable ? 1200 : 400;
+  inpW.max = item.extendable ? 2200 : 2400;
+  inpW.value = p.W;
+  document.getElementById('valWidth').textContent = item.extendable
+    ? `${p.W} mm (${g.W} active)`
+    : `${p.W} mm`;
+
+  document.getElementById('ctrlDepthWrap').style.display = item.isRound ? 'none' : 'block';
+  inpD.value = p.D;
+  document.getElementById('valDepth').textContent = `${p.D} mm`;
+
+  inpH.value = p.H;
+  document.getElementById('valHeight').textContent = `${p.H} mm`;
+
+  document.getElementById('lblSeatH').textContent = item.hasUpholstery ? 'Seat Height (SH)' : 'Under-Apron Clearance';
+  inpSH.value = p.SH;
+  document.getElementById('valSeatH').textContent = `${p.SH} mm`;
+
+  const extWrap = document.getElementById('ctrlExtensionWrap');
+  if (item.extendable) {
+    extWrap.classList.remove('hidden');
+    document.getElementById('valExtState').textContent = p.ext ? `EXTENDED (${g.W} mm)` : `CLOSED (${g.W} mm)`;
+    document.getElementById('btnExtClosed').className = !p.ext
+      ? 'py-1.5 px-2 rounded text-xs font-bold bg-zinc-900 text-white cursor-pointer'
+      : 'py-1.5 px-2 rounded text-xs font-bold bg-white text-zinc-800 border border-amber-300 cursor-pointer';
+    document.getElementById('btnExtOpen').className = p.ext
+      ? 'py-1.5 px-2 rounded text-xs font-bold bg-zinc-900 text-white cursor-pointer'
+      : 'py-1.5 px-2 rounded text-xs font-bold bg-white text-zinc-800 border border-amber-300 cursor-pointer';
+  } else {
+    extWrap.classList.add('hidden');
+  }
+
+  const wood = WOOD_FINISHES[p.wood];
+  const fab = FABRIC_FINISHES[p.fabric];
+  document.getElementById('woodFinishName').textContent = wood.name;
+  document.getElementById('upholsterySection').style.display = item.hasUpholstery ? 'block' : 'none';
+  document.getElementById('fabricFinishName').textContent = fab.name;
+
+  const dimStr = formatCatalogDimString(item, p);
+  document.getElementById('sheet2DSubtitle').textContent = `${item.name} — ${item.notes}`;
+  document.getElementById('sheet2DMaterials').textContent = item.hasUpholstery
+    ? `FRAME: ${wood.name} · UPHOLSTERY: ${fab.name}`
+    : `MATERIAL: Solid ${wood.name}`;
+  document.getElementById('sheet2DCode').textContent = item.code;
+  document.getElementById('sheet2DDimStr').textContent = dimStr;
+
+  document.getElementById('overlay3DCode').textContent = item.code;
+  document.getElementById('overlay3DDim').textContent = dimStr;
+
+  render2DOrthographicSheet(document.getElementById('cad2dCanvas'), item, p, { collectHitBoxes: true });
+  rebuildStudioMesh();
+}
+
+function onParamSlider(key, val) {
+  const p = getCurrentParams();
+  p[key] = Number(val);
+  if (getCurrentItem().isRound && key === 'W') p.D = Number(val);
+  syncAllViews();
+}
+
+function setTableExtension(extVal) {
+  const p = getCurrentParams();
+  p.ext = extVal;
+  syncAllViews();
+}
+
+function setFinish(type, id) {
+  const p = getCurrentParams();
+  p[type] = id;
+  syncAllViews();
+}
+
+function resetCurrentParams() {
+  const item = getCurrentItem();
+  state.paramsByCode[item.code] = { ...item.defaults };
+  syncAllViews();
+  showToast(`Reset ${item.code} to factory catalog dimensions`);
+}
+
+function toggleLayer(layerKey, checked) {
+  state.layers[layerKey] = checked;
+  syncAllViews();
+}
+
+function toggle3DBoundingDims() {
+  state.show3DBBox = !state.show3DBBox;
+  document.getElementById('btn3DBBox').textContent = `3D Dim Cage: ${state.show3DBBox ? 'ON' : 'OFF'}`;
+  rebuildStudioMesh();
+}
+
+function toggle3DWireframe() {
+  state.show3DWireframe = !state.show3DWireframe;
+  document.getElementById('btn3DWire').textContent = `CAD Wire: ${state.show3DWireframe ? 'ON' : 'OFF'}`;
+  rebuildStudioMesh();
+}
+
+function setWorkspaceMode(mode) {
+  state.workspaceMode = mode;
+  const cont = document.getElementById('viewportContainer');
+  const p2 = document.getElementById('pane2D');
+  const p3 = document.getElementById('pane3D');
+
+  ['btnViewSplit', 'btnView2D', 'btnView3D'].forEach(id => {
+    document.getElementById(id).className = 'px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-zinc-900 transition cursor-pointer';
+  });
+
+  if (mode === 'split') {
+    document.getElementById('btnViewSplit').className = 'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-900 shadow-xs transition cursor-pointer';
+    cont.className = 'flex-1 grid grid-cols-1 xl:grid-cols-2 min-h-[calc(100vh-57px)] bg-slate-100';
+    p2.classList.remove('hidden');
+    p3.classList.remove('hidden');
+  } else if (mode === '2d') {
+    document.getElementById('btnView2D').className = 'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-900 shadow-xs transition cursor-pointer';
+    cont.className = 'flex-1 grid grid-cols-1 min-h-[calc(100vh-57px)] bg-slate-100';
+    p2.classList.remove('hidden');
+    p3.classList.add('hidden');
+  } else {
+    document.getElementById('btnView3D').className = 'px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-900 shadow-xs transition cursor-pointer';
+    cont.className = 'flex-1 grid grid-cols-1 min-h-[calc(100vh-57px)] bg-slate-100';
+    p2.classList.add('hidden');
+    p3.classList.remove('hidden');
+  }
+  handleResize();
+}
+
+/* ============================================================================
+ * 11. CLICK-TO-EDIT INLINE DIMENSION EDITOR (#inlineDimEditor)
+ * ============================================================================ */
+function setup2DCanvasInteraction() {
+  const cv = document.getElementById('cad2dCanvas');
+  cv.addEventListener('click', (e) => {
+    const rect = cv.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    const hit = state.dimHitBoxes.find(b => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+    if (hit) {
+      openInlineDim(hit);
+    } else {
+      closeInlineDim();
+    }
+  });
+
+  document.getElementById('inlineDimInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') commitInlineDim();
+    if (e.key === 'Escape') closeInlineDim();
+  });
+}
+
+function openInlineDim(hit) {
+  const editor = document.getElementById('inlineDimEditor');
+  const inp = document.getElementById('inlineDimInput');
+  const lbl = document.getElementById('inlineDimLabel');
+  const p = getCurrentParams();
+  const g = computeGeometry(getCurrentItem(), p);
+
+  state.activeEditDim = hit.key;
+  lbl.textContent = hit.key;
+  inp.value = hit.key === 'W' ? Math.round(g.W) : Math.round(p[hit.key]);
+
+  editor.style.left = `${Math.max(10, Math.min(hit.screenX - 75, editor.parentElement.clientWidth - 175))}px`;
+  editor.style.top = `${Math.max(10, hit.screenY - 22)}px`;
+  editor.classList.remove('hidden');
+  inp.focus();
+  inp.select();
+}
+
+function commitInlineDim() {
+  if (!state.activeEditDim) return;
+  const val = Number(document.getElementById('inlineDimInput').value);
+  if (!isNaN(val) && val >= 200 && val <= 3500) {
+    const item = getCurrentItem();
+    const p = getCurrentParams();
+    if (state.activeEditDim === 'W' && item.extendable && p.ext) {
+      p.W = Math.max(1000, val - 400);
+    } else {
+      p[state.activeEditDim] = val;
+      if (item.isRound && state.activeEditDim === 'W') p.D = val;
+    }
+    syncAllViews();
+  }
+  closeInlineDim();
+}
+
+function closeInlineDim() {
+  state.activeEditDim = null;
+  document.getElementById('inlineDimEditor').classList.add('hidden');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('cadToast');
+  t.textContent = msg;
+  t.classList.remove('opacity-0', 'translate-y-2');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => {
+    t.classList.add('opacity-0', 'translate-y-2');
+  }, 2600);
+}
+
+function handleResize() {
+  const item = getCurrentItem();
+  const p = getCurrentParams();
+  render2DOrthographicSheet(document.getElementById('cad2dCanvas'), item, p, { collectHitBoxes: true });
+
+  const container = document.getElementById('threeContainer');
+  if (studioRenderer && studioCamera && container.clientWidth > 0) {
+    studioCamera.aspect = container.clientWidth / container.clientHeight;
+    studioCamera.updateProjectionMatrix();
+    studioRenderer.setSize(container.clientWidth, container.clientHeight);
+  }
+
+  const showCont = document.getElementById('showroom3DContainer');
+  if (showRenderer && showCamera && !document.getElementById('modalAll3D').classList.contains('hidden')) {
+    showCamera.aspect = showCont.clientWidth / showCont.clientHeight;
+    showCamera.updateProjectionMatrix();
+    showRenderer.setSize(showCont.clientWidth, showCont.clientHeight);
+  }
+}
+
+function animateStudio() {
+  requestAnimationFrame(animateStudio);
+  if (studioControls && studioRenderer && studioScene && studioCamera) {
+    studioControls.update();
+    studioRenderer.render(studioScene, studioCamera);
+  }
+}
+
+window.addEventListener('resize', handleResize);
+
+window.onload = function () {
+  renderBgThemeSwatches('bgThemeSelector');
+  initStudio3D();
+  setup2DCanvasInteraction();
+  syncAllViews();
+  set3DCameraPreset('catalog');
+  animateStudio();
+};
+</script>
+</body>
+</html>
